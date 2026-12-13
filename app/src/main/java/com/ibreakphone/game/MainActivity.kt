@@ -108,7 +108,8 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
 
         // Simulated phone OS and working app shortcuts.
         box(canvas, 16f, 618f, 368f, 76f, Color.rgb(34, 43, 68), 17f)
-        label(canvas, appPage == 0 ? "Домашний экран" : appPage == 1 ? "Настройки устройства" : "Диагностика дисплея", 29f, 640f, 12f, Color.WHITE, true)
+        val pageTitle = if (appPage == 0) "Домашний экран" else if (appPage == 1) "Настройки устройства" else "Диагностика дисплея"
+        label(canvas, pageTitle, 29f, 640f, 12f, Color.WHITE, true)
         val apps = if (appPage == 0) listOf("Камера", "Фото", "Музыка", "Часы") else if (appPage == 1) listOf("Экран", "Звук", "Батарея", "О телефоне") else listOf("Пиксели", "Сенсор", "Плата", "Назад")
         for (i in apps.indices) {
             val x = 28f + i * 91f
