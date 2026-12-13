@@ -43,7 +43,7 @@ private class PhoneScene(context: android.content.Context) : GLSurfaceView(conte
         when (event.action) {
             MotionEvent.ACTION_DOWN -> { phoneRenderer.touchDown(event.x, event.y); return true }
             MotionEvent.ACTION_MOVE -> { phoneRenderer.touchMove(event.x, event.y); return true }
-            MotionEvent.ACTION_UP -> { phoneRenderer.touchUp(); return true }
+            MotionEvent.ACTION_UP -> { phoneRenderer.touchUp(event.x, event.y, width, height); return true }
         }
         return true
     }
@@ -72,12 +72,12 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     }
     private fun label(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE, bold: Boolean = false) {
         paint.color = color; paint.textSize = size
-        paint.typeface = if (bold) Paint.Typeface.create("sans-serif", Paint.Typeface.BOLD) else Paint.Typeface.create("sans-serif", Paint.Typeface.NORMAL)
+        paint.typeface = if (bold) android.graphics.Typeface.create("sans-serif", Paint.Typeface.BOLD) else Paint.Typeface.create("sans-serif", Paint.Typeface.NORMAL)
         c.drawText(s, x, y, paint)
     }
     private fun center(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE, bold: Boolean = false) {
         paint.textSize = size
-        paint.typeface = if (bold) Paint.Typeface.DEFAULT_BOLD else Paint.Typeface.DEFAULT
+        paint.typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
         label(c, s, x - paint.measureText(s) / 2f, y, size, color, bold)
     }
     private fun toast(s: String) { toast = s; toastAt = System.currentTimeMillis(); invalidate() }
@@ -199,6 +199,8 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
     private var lastX = 0f
     private var lastY = 0f
     private var dragging = false
+    @Volatile var displayOn = true
+    @Volatile var volume = 6
 
     private val vertexShader = """
         uniform mat4 uMVP;
@@ -246,7 +248,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         Matrix.multiplyMM(mvpMatrix, 0, projection, 0, temp, 0)
         drawCube(0f, 0f, 0f, 1.20f, 2.22f, 0.16f, 0.24f, 0.28f, 0.36f)
         // Glass, display and camera island.
-        drawCube(0f, 0f, 0.086f, 1.10f, 2.12f, 0.012f, 0.035f, 0.055f, 0.10f)
+        drawCube(0f, 0f, 0.086f, 1.10f, 2.12f, 0.012f, if (displayOn) 0.08f else 0.006f, if (displayOn) 0.16f else 0.009f, if (displayOn) 0.28f else 0.014f)
         drawCube(0f, 0.92f, 0.097f, 0.30f, 0.055f, 0.012f, 0.015f, 0.02f, 0.035f)
         // Side buttons: power on the right, volume and action key on the left.
         drawCube(0.615f, 0.42f, 0f, 0.055f, 0.34f, 0.09f, 0.62f, 0.67f, 0.75f)
@@ -314,5 +316,17 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         angleX = (angleX + (y - lastY) * 0.28f).coerceIn(-55f, 55f)
         lastX = x; lastY = y
     }
-    fun touchUp() { dragging = false }
+    fun touchUp(x: Float, y: Float, width: Int, height: Int) {
+        if (dragging && kotlin.math.abs(x - lastX) < 14f && kotlin.math.abs(y - lastY) < 14f) {
+            val nx = x / width.coerceAtLeast(1)
+            val ny = y / height.coerceAtLeast(1)
+            // Tapping the rendered side-key positions operates the simulated hardware.
+            if (nx > 0.61f && nx < 0.82f && ny > 0.34f && ny < 0.59f) {
+                displayOn = !displayOn
+            } else if (nx > 0.17f && nx < 0.39f && ny > 0.34f && ny < 0.59f) {
+                volume = (volume + 1) % 11
+            }
+        }
+        dragging = false
+    }
 }
