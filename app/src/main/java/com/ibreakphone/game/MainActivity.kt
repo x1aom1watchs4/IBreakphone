@@ -72,7 +72,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     }
     private fun label(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE, bold: Boolean = false) {
         paint.color = color; paint.textSize = size
-        paint.typeface = if (bold) android.graphics.Typeface.create("sans-serif", Paint.Typeface.BOLD) else Paint.Typeface.create("sans-serif", Paint.Typeface.NORMAL)
+        paint.typeface = if (bold) android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD) else android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
         c.drawText(s, x, y, paint)
     }
     private fun center(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE, bold: Boolean = false) {
