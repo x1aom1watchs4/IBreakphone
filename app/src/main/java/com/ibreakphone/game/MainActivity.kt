@@ -104,7 +104,9 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
         box(canvas, 325f, 550f, 48f, 42f, Color.rgb(62, 77, 111), 12f)
         center(canvas, "‹", 51f, 580f, 28f)
         center(canvas, "›", 349f, 580f, 28f)
-        center(canvas, "Вращай модель жестом • боковые кнопки на корпусе работают", 200f, 600f, 9f, Color.rgb(183, 199, 224))
+        box(canvas, 112f, 550f, 176f, 42f, Color.rgb(36, 126, 104), 12f)
+        center(canvas, if (scene.phoneRenderer.displayOn) "ВЫКЛЮЧИТЬ ЭКРАН" else "ВКЛЮЧИТЬ ТЕЛЕФОН", 200f, 576f, 11f, Color.WHITE, true)
+        center(canvas, "Вращай телефон пальцем • удар — зелёная кнопка", 200f, 600f, 9f, Color.rgb(183, 199, 224))
 
         // Simulated phone OS and working app shortcuts.
         box(canvas, 16f, 618f, 368f, 76f, Color.rgb(34, 43, 68), 17f)
@@ -151,8 +153,9 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
         val y = (e.y - oy) / scale
         if (y < 490f) return false
         when {
-            y in 550f..592f && x < 100f -> { model = (model - 1 + models.size) % models.size; hits = 0; scene.phoneRenderer.updateDamage(0); toast("Выбран " + models[model]) }
-            y in 550f..592f && x > 300f -> { model = (model + 1) % models.size; hits = 0; scene.phoneRenderer.updateDamage(0); toast("Выбран " + models[model]) }
+            y in 550f..592f && x < 100f -> { model = (model - 1 + models.size) % models.size; hits = 0; scene.phoneRenderer.updateDamage(0); scene.phoneRenderer.setModel(model); toast("Выбран " + models[model]) }
+            y in 550f..592f && x > 300f -> { model = (model + 1) % models.size; hits = 0; scene.phoneRenderer.updateDamage(0); scene.phoneRenderer.setModel(model); toast("Выбран " + models[model]) }
+            y in 550f..592f && x in 100f..300f -> { scene.phoneRenderer.displayOn = !scene.phoneRenderer.displayOn; toast(if (scene.phoneRenderer.displayOn) "Телефон включён" else "Экран выключен") }
             y in 648f..690f -> {
                 appPage = if (x < 100f) 1 else if (x < 200f) 2 else 0
                 toast(if (appPage == 1) "Открыты настройки устройства" else if (appPage == 2) "Запущена диагностика экрана" else "Домашний экран")
@@ -204,6 +207,8 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
     private var dragging = false
     @Volatile var displayOn = true
     @Volatile var volume = 6
+    @Volatile private var modelIndex = 0
+    fun setModel(index: Int) { modelIndex = index.coerceIn(0, 18) }
 
     private val vertexShader = """
         uniform mat4 uMVP;
@@ -249,17 +254,26 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         Matrix.rotateM(model, 0, angleX, 1f, 0f, 0f)
         Matrix.multiplyMM(temp, 0, view, 0, model, 0)
         Matrix.multiplyMM(mvpMatrix, 0, projection, 0, temp, 0)
-        drawCube(0f, 0f, 0f, 1.20f, 2.22f, 0.16f, 0.24f, 0.28f, 0.36f)
-        // Glass, display and camera island.
-        drawCube(0f, 0f, 0.086f, 1.10f, 2.12f, 0.012f, if (displayOn) 0.08f else 0.006f, if (displayOn) 0.16f else 0.009f, if (displayOn) 0.28f else 0.014f)
-        drawCube(0f, 0.92f, 0.097f, 0.30f, 0.055f, 0.012f, 0.015f, 0.02f, 0.035f)
+        val classic = modelIndex <= 5
+        val duo = modelIndex == 18
+        val bodyW = if (duo) 1.42f else if (classic) 1.12f else 1.20f
+        val bodyH = if (classic) 2.12f else 2.22f
+        drawCube(0f, 0f, 0f, bodyW, bodyH, 0.16f, 0.24f, 0.28f, 0.36f)
+        // Screen proportions and front camera details vary by model generation.
+        val screenW = bodyW - 0.10f
+        drawCube(0f, 0f, 0.086f, screenW, bodyH - 0.10f, 0.012f, if (displayOn) 0.12f else 0.006f, if (displayOn) 0.24f else 0.009f, if (displayOn) 0.42f else 0.014f)
+        if (duo) drawCube(0f, 0f, 0.096f, 0.018f, bodyH - 0.12f, 0.008f, 0.02f, 0.03f, 0.05f)
+        else if (classic) drawCube(0f, 0.94f, 0.097f, 0.10f, 0.035f, 0.012f, 0.015f, 0.02f, 0.035f)
+        else drawCube(0f, 0.98f, 0.097f, 0.30f, 0.055f, 0.012f, 0.015f, 0.02f, 0.035f)
         // Side buttons: power on the right, volume and action key on the left.
         drawCube(0.615f, 0.42f, 0f, 0.055f, 0.34f, 0.09f, 0.62f, 0.67f, 0.75f)
         drawCube(-0.615f, 0.48f, 0f, 0.055f, 0.23f, 0.09f, 0.62f, 0.67f, 0.75f)
         drawCube(-0.615f, 0.12f, 0f, 0.055f, 0.23f, 0.09f, 0.62f, 0.67f, 0.75f)
         drawCube(-0.615f, -0.22f, 0f, 0.055f, 0.16f, 0.09f, 0.62f, 0.67f, 0.75f)
         // Camera lenses on the rear.
-        for (i in 0..2) drawCube(-0.39f + (i % 2) * 0.20f, 0.82f - (i / 2) * 0.20f, -0.09f, 0.12f, 0.12f, 0.035f, 0.025f, 0.035f, 0.055f)
+        val cameraCount = when { modelIndex <= 2 -> 1; modelIndex <= 10 -> 2; else -> 3 }
+        val cameraStart = if (duo) -0.48f else -0.39f
+        for (i in 0 until cameraCount) drawCube(cameraStart + (i % 2) * 0.20f, 0.82f - (i / 2) * 0.20f, -0.09f, 0.12f, 0.12f, 0.035f, 0.025f, 0.035f, 0.055f)
         // Dynamic screen damage: dark regions, dead-pixel clusters and crack lines.
         if (damage > 0) {
             val d = damage.coerceAtMost(100) / 100f
