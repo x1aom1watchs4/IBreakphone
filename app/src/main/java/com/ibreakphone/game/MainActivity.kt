@@ -198,6 +198,8 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
     private var angleY = -18f
     private var lastX = 0f
     private var lastY = 0f
+    private var startX = 0f
+    private var startY = 0f
     private var dragging = false
     @Volatile var displayOn = true
     @Volatile var volume = 6
@@ -309,7 +311,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
     }
 
     fun setDamage(value: Int) { damage = value.coerceIn(0, 100) }
-    fun touchDown(x: Float, y: Float) { lastX = x; lastY = y; dragging = true }
+    fun touchDown(x: Float, y: Float) { lastX = x; lastY = y; startX = x; startY = y; dragging = true }
     fun touchMove(x: Float, y: Float) {
         if (!dragging) return
         angleY += (x - lastX) * 0.55f
@@ -317,7 +319,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         lastX = x; lastY = y
     }
     fun touchUp(x: Float, y: Float, width: Int, height: Int) {
-        if (dragging && kotlin.math.abs(x - lastX) < 14f && kotlin.math.abs(y - lastY) < 14f) {
+        if (dragging && kotlin.math.abs(x - startX) < 14f && kotlin.math.abs(y - startY) < 14f) {
             val nx = x / width.coerceAtLeast(1)
             val ny = y / height.coerceAtLeast(1)
             // Tapping the rendered side-key positions operates the simulated hardware.
