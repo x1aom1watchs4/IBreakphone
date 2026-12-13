@@ -62,6 +62,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     private var toast = "Проведи пальцем по телефону, чтобы вращать"
     private var toastAt = 0L
     private var hitPower = 1
+    private var hammerAt = 0L
     private val scale get() = min(width / 400f, height / 800f)
     private val ox get() = (width - 400f * scale) / 2f
     private val oy get() = (height - 800f * scale) / 2f
@@ -121,7 +122,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
 
         // Game controls.
         box(canvas, 16f, 706f, 176f, 58f, Color.rgb(36, 166, 130), 15f)
-        center(canvas, "УДАР  +10 ◆", 104f, 742f, 16f, Color.WHITE, true)
+        center(canvas, "УДАР МОЛОТКОМ  +10", 104f, 742f, 13f, Color.WHITE, true)
         box(canvas, 208f, 706f, 176f, 58f, Color.rgb(99, 86, 192), 15f)
         center(canvas, "МАГАЗИН", 296f, 742f, 16f, Color.WHITE, true)
         box(canvas, 16f, 773f, 114f, 20f, Color.rgb(51, 68, 100), 7f)
@@ -135,6 +136,21 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
             box(canvas, 30f, 91f, 340f, 34f, Color.argb(225, 9, 14, 26), 11f)
             center(canvas, toast, 200f, 113f, 11f, Color.WHITE, true)
             postInvalidateDelayed(250)
+        }
+        val elapsed = System.currentTimeMillis() - hammerAt
+        if (elapsed >= 0L && elapsed <= 520L) {
+            val p = elapsed / 520f
+            val angle = if (p < 0.55f) -65f + (p / 0.55f) * 105f else 40f - ((p - 0.55f) / 0.45f) * 40f
+            canvas.save()
+            canvas.rotate(angle, 235f, 335f)
+            paint.color = Color.rgb(135, 82, 45)
+            canvas.drawRoundRect(226f, 280f, 244f, 382f, 7f, 7f, paint)
+            paint.color = Color.rgb(105, 112, 124)
+            canvas.drawRoundRect(193f, 263f, 277f, 292f, 8f, 8f, paint)
+            paint.color = Color.rgb(190, 198, 208)
+            canvas.drawRoundRect(198f, 266f, 272f, 275f, 4f, 4f, paint)
+            canvas.restore()
+            postInvalidateDelayed(16)
         }
         canvas.restore()
     }
@@ -162,10 +178,11 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
             }
             y in 706f..765f && x < 200f -> {
                 hits++
+                hammerAt = System.currentTimeMillis()
                 val strength = (tool + 1) * (1 + hits / 5)
                 scene.phoneRenderer.updateDamage(min(100, scene.phoneRenderer.damage + strength))
                 coins += 10
-                toast("Удар $hits • сила $strength • +10 монет")
+                toast("Молоток: удар $hits • +10 монет")
             }
             y in 706f..765f && x >= 200f -> {
                 if (tool == 3) toast("Уже куплен максимальный инструмент")
