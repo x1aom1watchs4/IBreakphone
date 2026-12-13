@@ -14,11 +14,11 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(19, 24, 42)
         window.navigationBarColor = Color.rgb(19, 24, 42)
-        setContentView(GameView())
+        setContentView(GameView(this))
     }
 }
 
-private class GameView : View() {
+private class GameView(context: android.content.Context) : View(context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val phones = (1..18).map { "iPhone $it" } + "iPhone Duo"
     private var phoneIndex = 0
