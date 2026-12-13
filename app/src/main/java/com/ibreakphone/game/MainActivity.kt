@@ -151,8 +151,8 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
         val y = (e.y - oy) / scale
         if (y < 490f) return false
         when {
-            y in 550f..592f && x < 100f -> { model = (model - 1 + models.size) % models.size; hits = 0; scene.phoneRenderer.setDamage(0); toast("Выбран " + models[model]) }
-            y in 550f..592f && x > 300f -> { model = (model + 1) % models.size; hits = 0; scene.phoneRenderer.setDamage(0); toast("Выбран " + models[model]) }
+            y in 550f..592f && x < 100f -> { model = (model - 1 + models.size) % models.size; hits = 0; scene.phoneRenderer.updateDamage(0); toast("Выбран " + models[model]) }
+            y in 550f..592f && x > 300f -> { model = (model + 1) % models.size; hits = 0; scene.phoneRenderer.updateDamage(0); toast("Выбран " + models[model]) }
             y in 648f..690f -> {
                 appPage = if (x < 100f) 1 else if (x < 200f) 2 else 0
                 toast(if (appPage == 1) "Открыты настройки устройства" else if (appPage == 2) "Запущена диагностика экрана" else "Домашний экран")
@@ -160,7 +160,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
             y in 706f..765f && x < 200f -> {
                 hits++
                 val strength = (tool + 1) * (1 + hits / 5)
-                scene.phoneRenderer.setDamage(min(100, scene.phoneRenderer.damage + strength))
+                scene.phoneRenderer.updateDamage(min(100, scene.phoneRenderer.damage + strength))
                 coins += 10
                 toast("Удар $hits • сила $strength • +10 монет")
             }
@@ -174,7 +174,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
             y >= 770f && x < 135f -> { scene.phoneRenderer.showInternals = !scene.phoneRenderer.showInternals; toast(if (scene.phoneRenderer.showInternals) "Режим внутренних компонентов" else "Корпус собран") }
             y >= 770f && x < 265f -> { appPage = (appPage + 1) % 3; toast("Переключён экран собственной ОС") }
             y >= 770f -> {
-                scene.phoneRenderer.setDamage(0); hits = 0
+                scene.phoneRenderer.updateDamage(0); hits = 0
                 toast("Виртуальный ремонт завершён")
             }
         }
@@ -311,7 +311,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         GLES20.glDisableVertexAttribArray(position)
     }
 
-    fun setDamage(value: Int) { damage = value.coerceIn(0, 100) }
+    fun updateDamage(value: Int) { damage = value.coerceIn(0, 100) }
     fun touchDown(x: Float, y: Float) { lastX = x; lastY = y; startX = x; startY = y; dragging = true }
     fun touchMove(x: Float, y: Float) {
         if (!dragging) return
