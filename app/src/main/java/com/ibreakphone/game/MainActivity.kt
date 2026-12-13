@@ -115,7 +115,7 @@ private class GameView(context: android.content.Context) : View(context) {
         if (phoneIndex == 18) rect(canvas, px + pw / 2f - 2f, py + 4f, 4f, ph - 8f, 2f, Color.rgb(188, 203, 222))
 
         if (hits > 0) {
-            val count = min(hits, 8)
+            val count = min(hits * (toolLevel + 1), 8)
             for (i in 0 until count) {
                 val sx = px + pw * (0.25f + (i % 3) * 0.22f)
                 val sy = py + 45f + (i % 4) * 18f
@@ -124,7 +124,8 @@ private class GameView(context: android.content.Context) : View(context) {
                 canvas.drawLine(sx + 10f + i * 2f, sy - 12f, sx + 19f, sy - 4f, p)
             }
         }
-        centered(canvas, "Удары: $hits", 200f, 573f, 12f, Color.rgb(195, 211, 239))
+        centered(canvas, "Инструмент: " + toolNames[toolLevel], 200f, 556f, 11f, Color.rgb(174, 205, 244), true)
+        centered(canvas, "Удары: $hits", 200f, 575f, 12f, Color.rgb(195, 211, 239))
 
         hitRect = floatArrayOf(18f, 635f, 174f, 62f)
         shopRect = floatArrayOf(208f, 635f, 174f, 62f)
