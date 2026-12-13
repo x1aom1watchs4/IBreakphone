@@ -5,182 +5,314 @@ import android.os.Bundle
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
 import kotlin.math.min
 
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(19, 24, 42)
-        window.navigationBarColor = Color.rgb(19, 24, 42)
-        setContentView(GameView(this))
+        window.statusBarColor = Color.rgb(13, 18, 32)
+        window.navigationBarColor = Color.rgb(13, 18, 32)
+        val root = FrameLayout(this)
+        val scene = PhoneScene(this)
+        root.addView(scene)
+        root.addView(GameHud(scene))
+        setContentView(root)
     }
 }
 
-private class GameView(context: android.content.Context) : View(context) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val phones = (1..18).map { "iPhone $it" } + "iPhone Duo"
-    private var phoneIndex = 0
-    private var coins = 0
-    private var toolLevel = 0
-    private var hits = 0
-    private var dropMode = false
-    private var toast = "Выбери телефон и нажми на него!"
-    private var toastUntil = 0L
-    private var scale = 1f
-    private var ox = 0f
-    private var oy = 0f
-    private var phoneRect = floatArrayOf(0f, 0f, 0f, 0f)
-    private var prevRect = floatArrayOf(0f, 0f, 0f, 0f)
-    private var nextRect = floatArrayOf(0f, 0f, 0f, 0f)
-    private var hitRect = floatArrayOf(0f, 0f, 0f, 0f)
-    private var shopRect = floatArrayOf(0f, 0f, 0f, 0f)
-    private var dropRect = floatArrayOf(0f, 0f, 0f, 0f)
-    private val toolNames = listOf("Палец", "Энерго-импульс", "Плазма", "Мега-импульс")
-    private val toolPrices = listOf(0, 100, 350, 900)
+private class PhoneScene(context: android.content.Context) : GLSurfaceView(context) {
+    val phoneRenderer = PhoneRenderer()
+    init {
+        setEGLContextClientVersion(2)
+        setRenderer(phoneRenderer)
+        renderMode = RENDERMODE_CONTINUOUSLY
+        preserveEGLContextOnPause = true
+    }
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.action) {
+            MotionEvent.ACTION_DOWN -> { phoneRenderer.touchDown(event.x, event.y); return true }
+            MotionEvent.ACTION_MOVE -> { phoneRenderer.touchMove(event.x, event.y); return true }
+            MotionEvent.ACTION_UP -> { phoneRenderer.touchUp(); return true }
+        }
+        return true
+    }
+}
 
-    private fun color(c: Int) { p.color = c; p.style = Paint.Style.FILL }
-    private fun rect(c: Canvas, x: Float, y: Float, w: Float, h: Float, r: Float, col: Int) {
-        color(col); c.drawRoundRect(x, y, x + w, y + h, r, r, p)
+private class GameHud(private val scene: PhoneScene) : View(scene.context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val models = (1..18).map { "iPhone $it" } + "iPhone Duo"
+    private val prices = intArrayOf(0, 100, 350, 900)
+    private val tools = listOf("Палец", "Импульс", "Плазма", "Мега")
+    private var model = 0
+    private var coins = 0
+    private var tool = 0
+    private var hits = 0
+    private var appPage = 0
+    private var toast = "Проведи пальцем по телефону, чтобы вращать"
+    private var toastAt = 0L
+    private var hitPower = 1
+    private val scale get() = min(width / 400f, height / 800f)
+    private val ox get() = (width - 400f * scale) / 2f
+    private val oy get() = (height - 800f * scale) / 2f
+
+    private fun box(c: Canvas, x: Float, y: Float, w: Float, h: Float, color: Int, radius: Float = 16f) {
+        paint.color = color; paint.style = Paint.Style.FILL
+        c.drawRoundRect(x, y, x + w, y + h, radius, radius, paint)
     }
-    private fun text(c: Canvas, s: String, x: Float, y: Float, size: Float, col: Int, bold: Boolean = false) {
-        color(col); p.textSize = size
-        p.typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
-        c.drawText(s, x, y, p)
+    private fun label(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE, bold: Boolean = false) {
+        paint.color = color; paint.textSize = size
+        paint.typeface = if (bold) Paint.Typeface.create("sans-serif", Paint.Typeface.BOLD) else Paint.Typeface.create("sans-serif", Paint.Typeface.NORMAL)
+        c.drawText(s, x, y, paint)
     }
-    private fun centered(c: Canvas, s: String, cx: Float, y: Float, size: Float, col: Int, bold: Boolean = false) {
-        p.textSize = size
-        p.typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
-        text(c, s, cx - p.measureText(s) / 2f, y, size, col, bold)
+    private fun center(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE, bold: Boolean = false) {
+        paint.textSize = size
+        paint.typeface = if (bold) Paint.Typeface.DEFAULT_BOLD else Paint.Typeface.DEFAULT
+        label(c, s, x - paint.measureText(s) / 2f, y, size, color, bold)
     }
+    private fun toast(s: String) { toast = s; toastAt = System.currentTimeMillis(); invalidate() }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        scale = min(w / 400f, h / 780f)
-        ox = (w - 400f * scale) / 2f
-        oy = (h - 780f * scale) / 2f
+        val s = scale
         canvas.save()
         canvas.translate(ox, oy)
-        canvas.scale(scale, scale)
+        canvas.scale(s, s)
 
-        canvas.drawColor(Color.rgb(27, 33, 54))
-        rect(canvas, 0f, 0f, 400f, 780f, 0f, Color.rgb(34, 41, 65))
-        rect(canvas, 0f, 0f, 400f, 82f, 0f, Color.rgb(20, 26, 45))
-        text(canvas, "iBreakPhone", 20f, 38f, 25f, Color.WHITE, true)
-        text(canvas, "АРКАДА • ДОМАШНЯЯ ЛАБОРАТОРИЯ", 20f, 62f, 10f, Color.rgb(159, 178, 215))
-        rect(canvas, 275f, 18f, 108f, 42f, 14f, Color.rgb(57, 69, 103))
-        centered(canvas, "◆ $coins", 329f, 45f, 18f, Color.rgb(255, 220, 100), true)
+        // Transparent overlay: the 3D scene remains visible above the control dock.
+        box(canvas, 0f, 0f, 400f, 82f, Color.argb(232, 13, 18, 32), 0f)
+        label(canvas, "iBreakPhone 3D", 18f, 34f, 24f, Color.WHITE, true)
+        label(canvas, "3D LAB  •  PHONE SIMULATOR", 20f, 57f, 10f, Color.rgb(151, 174, 212))
+        box(canvas, 282f, 17f, 104f, 42f, Color.rgb(48, 59, 88), 14f)
+        center(canvas, "◆ $coins", 334f, 44f, 17f, Color.rgb(255, 220, 110), true)
 
-        // Apartment window and stylized city skyline
-        rect(canvas, 24f, 105f, 352f, 225f, 15f, Color.rgb(13, 20, 38))
-        rect(canvas, 31f, 112f, 338f, 211f, 9f, Color.rgb(55, 92, 130))
-        for (i in 0..6) {
-            val bx = 40f + i * 48f
-            val bh = 35f + ((i * 37) % 95)
-            rect(canvas, bx, 323f - bh, 32f, bh, 2f, Color.rgb(33, 48, 73))
-            for (j in 0..2) rect(canvas, bx + 7f, 330f - bh + j * 18f, 5f, 5f, 1f, Color.rgb(255, 211, 121))
+        // Model and device OS selection.
+        box(canvas, 16f, 490f, 368f, 118f, Color.argb(235, 27, 35, 57), 20f)
+        center(canvas, models[model], 200f, 516f, 18f, Color.WHITE, true)
+        center(canvas, osVersion(), 200f, 538f, 11f, Color.rgb(170, 197, 235))
+        box(canvas, 27f, 550f, 48f, 42f, Color.rgb(62, 77, 111), 12f)
+        box(canvas, 325f, 550f, 48f, 42f, Color.rgb(62, 77, 111), 12f)
+        center(canvas, "‹", 51f, 580f, 28f)
+        center(canvas, "›", 349f, 580f, 28f)
+        center(canvas, "Вращай модель жестом • боковые кнопки на корпусе работают", 200f, 600f, 9f, Color.rgb(183, 199, 224))
+
+        // Simulated phone OS and working app shortcuts.
+        box(canvas, 16f, 618f, 368f, 76f, Color.rgb(34, 43, 68), 17f)
+        label(canvas, appPage == 0 ? "Домашний экран" : appPage == 1 ? "Настройки устройства" : "Диагностика дисплея", 29f, 640f, 12f, Color.WHITE, true)
+        val apps = if (appPage == 0) listOf("Камера", "Фото", "Музыка", "Часы") else if (appPage == 1) listOf("Экран", "Звук", "Батарея", "О телефоне") else listOf("Пиксели", "Сенсор", "Плата", "Назад")
+        for (i in apps.indices) {
+            val x = 28f + i * 91f
+            box(canvas, x, 648f, 76f, 36f, if (i == 0) Color.rgb(73, 113, 174) else Color.rgb(55, 68, 99), 9f)
+            center(canvas, apps[i], x + 38f, 671f, 10f, Color.WHITE, true)
         }
-        rect(canvas, 195f, 112f, 5f, 211f, 0f, Color.rgb(195, 207, 220))
-        rect(canvas, 31f, 215f, 338f, 5f, 0f, Color.rgb(195, 207, 220))
-        text(canvas, "КВАРТИРА • ЭТАЖ 12", 36f, 350f, 12f, Color.rgb(185, 202, 228), true)
 
-        rect(canvas, 43f, 590f, 314f, 16f, 8f, Color.rgb(72, 83, 111))
-        rect(canvas, 62f, 606f, 276f, 10f, 4f, Color.rgb(49, 58, 83))
-        rect(canvas, 18f, 365f, 364f, 218f, 20f, Color.rgb(43, 52, 79))
-        centered(canvas, phones[phoneIndex], 200f, 393f, 19f, Color.WHITE, true)
+        // Game controls.
+        box(canvas, 16f, 706f, 176f, 58f, Color.rgb(36, 166, 130), 15f)
+        center(canvas, "УДАР  +10 ◆", 104f, 742f, 16f, Color.WHITE, true)
+        box(canvas, 208f, 706f, 176f, 58f, Color.rgb(99, 86, 192), 15f)
+        center(canvas, "МАГАЗИН", 296f, 742f, 16f, Color.WHITE, true)
+        box(canvas, 16f, 773f, 114f, 20f, Color.rgb(51, 68, 100), 7f)
+        box(canvas, 143f, 773f, 114f, 20f, Color.rgb(51, 68, 100), 7f)
+        box(canvas, 270f, 773f, 114f, 20f, Color.rgb(51, 68, 100), 7f)
+        center(canvas, "ВНУТРИ", 73f, 787f, 10f)
+        center(canvas, "ОС", 200f, 787f, 10f)
+        center(canvas, "РЕМОНТ", 327f, 787f, 10f)
 
-        prevRect = floatArrayOf(30f, 404f, 65f, 40f)
-        nextRect = floatArrayOf(305f, 404f, 65f, 40f)
-        rect(canvas, 30f, 404f, 65f, 40f, 12f, Color.rgb(66, 81, 117))
-        rect(canvas, 305f, 404f, 65f, 40f, 12f, Color.rgb(66, 81, 117))
-        centered(canvas, "‹", 62f, 433f, 30f, Color.WHITE, true)
-        centered(canvas, "›", 337f, 433f, 30f, Color.WHITE, true)
-
-        // Original vector phone artwork
-        val pw = if (phoneIndex == 18) 100f else 82f
-        val ph = 143f
-        val px = 200f - pw / 2f
-        val py = 424f
-        phoneRect = floatArrayOf(px - 15f, py - 6f, pw + 30f, ph + 20f)
-        rect(canvas, px - 4f, py - 4f, pw + 8f, ph + 8f, 17f, Color.rgb(9, 12, 21))
-        rect(canvas, px, py, pw, ph, 14f, Color.rgb(175, 190, 211))
-        rect(canvas, px + 4f, py + 4f, pw - 8f, ph - 8f, 11f, Color.rgb(28, 38, 63))
-        rect(canvas, px + 9f, py + 13f, pw - 18f, ph - 26f, 7f, Color.rgb(74, 126, 177))
-        color(Color.rgb(143, 196, 233)); canvas.drawCircle(px + pw / 2f, py + 22f, 4f, p)
-        centered(canvas, if (phoneIndex == 18) "DUO" else "PHONE", 200f, py + 86f, 10f, Color.WHITE, true)
-        if (phoneIndex == 18) rect(canvas, px + pw / 2f - 2f, py + 4f, 4f, ph - 8f, 2f, Color.rgb(188, 203, 222))
-
-        if (hits > 0) {
-            val count = min(hits * (toolLevel + 1), 8)
-            for (i in 0 until count) {
-                val sx = px + pw * (0.25f + (i % 3) * 0.22f)
-                val sy = py + 45f + (i % 4) * 18f
-                color(Color.rgb(220, 237, 255)); p.strokeWidth = 1.6f
-                canvas.drawLine(sx, sy, sx + 10f + i * 2f, sy - 12f, p)
-                canvas.drawLine(sx + 10f + i * 2f, sy - 12f, sx + 19f, sy - 4f, p)
-            }
-        }
-        centered(canvas, "Инструмент: " + toolNames[toolLevel], 200f, 556f, 11f, Color.rgb(174, 205, 244), true)
-        centered(canvas, "Удары: $hits", 200f, 575f, 12f, Color.rgb(195, 211, 239))
-
-        hitRect = floatArrayOf(18f, 635f, 174f, 62f)
-        shopRect = floatArrayOf(208f, 635f, 174f, 62f)
-        dropRect = floatArrayOf(18f, 710f, 364f, 48f)
-        rect(canvas, 18f, 635f, 174f, 62f, 15f, Color.rgb(44, 177, 139))
-        centered(canvas, "ИМПУЛЬС  +10 ◆", 105f, 673f, 15f, Color.WHITE, true)
-        rect(canvas, 208f, 635f, 174f, 62f, 15f, Color.rgb(104, 93, 204))
-        centered(canvas, "МАГАЗИН", 295f, 673f, 17f, Color.WHITE, true)
-        rect(canvas, 18f, 710f, 364f, 48f, 13f, Color.rgb(63, 83, 119))
-        centered(canvas, if (dropMode) "ТЕСТ ПАДЕНИЯ: ВКЛ" else "ЗАПУСТИТЬ ТЕСТ ПАДЕНИЯ", 200f, 740f, 13f, Color.WHITE, true)
-
-        if (System.currentTimeMillis() < toastUntil) {
-            rect(canvas, 35f, 90f, 330f, 38f, 12f, Color.rgb(13, 18, 31))
-            centered(canvas, toast, 200f, 115f, 12f, Color.WHITE, true)
+        if (System.currentTimeMillis() - toastAt < 2200L) {
+            box(canvas, 30f, 91f, 340f, 34f, Color.argb(225, 9, 14, 26), 11f)
+            center(canvas, toast, 200f, 113f, 11f, Color.WHITE, true)
             postInvalidateDelayed(250)
         }
         canvas.restore()
     }
 
-    private fun notify(message: String) {
-        toast = message
-        toastUntil = System.currentTimeMillis() + 1800
-        invalidate()
+    private fun osVersion(): String = when {
+        model <= 2 -> "iOS classic • интерфейс эпохи первых моделей"
+        model <= 5 -> "iOS 7–10 inspired • классический интерфейс"
+        model <= 10 -> "iOS 11–15 inspired • современный интерфейс"
+        model <= 17 -> "iOS 16–18 inspired • динамический экран"
+        else -> "DuoOS • двойной экран, экспериментальная система"
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.action != MotionEvent.ACTION_UP) return true
-        val x = (event.x - ox) / scale
-        val y = (event.y - oy) / scale
-        fun inside(r: FloatArray) = x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.action != MotionEvent.ACTION_UP) return e.y > height * 0.59f
+        val x = (e.x - ox) / scale
+        val y = (e.y - oy) / scale
+        if (y < 490f) return false
         when {
-            inside(prevRect) -> { phoneIndex = (phoneIndex - 1 + phones.size) % phones.size; hits = 0 }
-            inside(nextRect) -> { phoneIndex = (phoneIndex + 1) % phones.size; hits = 0 }
-            inside(hitRect) || inside(phoneRect) -> {
+            y in 550f..592f && x < 100f -> { model = (model - 1 + models.size) % models.size; hits = 0; scene.phoneRenderer.setDamage(0); toast("Выбран " + models[model]) }
+            y in 550f..592f && x > 300f -> { model = (model + 1) % models.size; hits = 0; scene.phoneRenderer.setDamage(0); toast("Выбран " + models[model]) }
+            y in 648f..690f -> {
+                appPage = if (x < 100f) 1 else if (x < 200f) 2 else 0
+                toast(if (appPage == 1) "Открыты настройки устройства" else if (appPage == 2) "Запущена диагностика экрана" else "Домашний экран")
+            }
+            y in 706f..765f && x < 200f -> {
                 hits++
+                val strength = (tool + 1) * (1 + hits / 5)
+                scene.phoneRenderer.setDamage(min(100, scene.phoneRenderer.damage + strength))
                 coins += 10
-                notify("+10 монет! Всего: $coins")
+                toast("Удар $hits • сила $strength • +10 монет")
             }
-            inside(shopRect) -> {
-                if (toolLevel >= toolNames.lastIndex) notify("У тебя уже лучший импульс!")
-                else {
-                    val price = toolPrices[toolLevel + 1]
-                    if (coins >= price) {
-                        coins -= price
-                        toolLevel++
-                        notify("Куплено: " + toolNames[toolLevel] + "!")
-                    } else notify("Нужно ещё " + (price - coins) + " монет")
-                }
+            y in 706f..765f && x >= 200f -> {
+                if (tool == 3) toast("Уже куплен максимальный инструмент")
+                else if (coins >= prices[tool + 1]) {
+                    coins -= prices[tool + 1]; tool++
+                    toast("Куплен инструмент: " + tools[tool])
+                } else toast("Нужно ещё " + (prices[tool + 1] - coins) + " монет")
             }
-            inside(dropRect) -> {
-                dropMode = !dropMode
-                notify(if (dropMode) "Виртуальный тест запущен!" else "Тест остановлен")
+            y >= 770f && x < 135f -> { scene.phoneRenderer.showInternals = !scene.phoneRenderer.showInternals; toast(if (scene.phoneRenderer.showInternals) "Режим внутренних компонентов" else "Корпус собран") }
+            y >= 770f && x < 265f -> { appPage = (appPage + 1) % 3; toast("Переключён экран собственной ОС") }
+            y >= 770f -> {
+                scene.phoneRenderer.setDamage(0); hits = 0
+                toast("Виртуальный ремонт завершён")
             }
         }
         invalidate()
         return true
     }
+}
+
+private class PhoneRenderer : GLSurfaceView.Renderer {
+    @Volatile var damage = 0
+    @Volatile var showInternals = false
+    private var program = 0
+    private var position = 0
+    private var color = 0
+    private var mvp = 0
+    private var projection = FloatArray(16)
+    private var view = FloatArray(16)
+    private var model = FloatArray(16)
+    private var temp = FloatArray(16)
+    private var mvpMatrix = FloatArray(16)
+    private var angleX = -8f
+    private var angleY = -18f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var dragging = false
+
+    private val vertexShader = """
+        uniform mat4 uMVP;
+        attribute vec3 aPosition;
+        void main() { gl_Position = uMVP * vec4(aPosition, 1.0); }
+    """
+    private val fragmentShader = """
+        precision mediump float;
+        uniform vec4 uColor;
+        void main() { gl_FragColor = uColor; }
+    """
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GLES20.glClearColor(0.055f, 0.075f, 0.12f, 1f)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        val vs = compile(GLES20.GL_VERTEX_SHADER, vertexShader)
+        val fs = compile(GLES20.GL_FRAGMENT_SHADER, fragmentShader)
+        program = GLES20.glCreateProgram()
+        GLES20.glAttachShader(program, vs); GLES20.glAttachShader(program, fs)
+        GLES20.glLinkProgram(program)
+        position = GLES20.glGetAttribLocation(program, "aPosition")
+        color = GLES20.glGetUniformLocation(program, "uColor")
+        mvp = GLES20.glGetUniformLocation(program, "uMVP")
+        Matrix.setLookAtM(view, 0, 0f, 0f, 5.2f, 0f, 0f, 0f, 0f, 1f, 0f)
+    }
+
+    private fun compile(type: Int, source: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        GLES20.glShaderSource(shader, source); GLES20.glCompileShader(shader)
+        return shader
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        GLES20.glViewport(0, 0, width, height)
+        Matrix.perspectiveM(projection, 0, 39f, width.toFloat() / height.coerceAtLeast(1), 0.1f, 30f)
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        GLES20.glUseProgram(program)
+        Matrix.setIdentityM(model, 0)
+        Matrix.rotateM(model, 0, angleY, 0f, 1f, 0f)
+        Matrix.rotateM(model, 0, angleX, 1f, 0f, 0f)
+        Matrix.multiplyMM(temp, 0, view, 0, model, 0)
+        Matrix.multiplyMM(mvpMatrix, 0, projection, 0, temp, 0)
+        drawCube(0f, 0f, 0f, 1.20f, 2.22f, 0.16f, 0.24f, 0.28f, 0.36f)
+        // Glass, display and camera island.
+        drawCube(0f, 0f, 0.086f, 1.10f, 2.12f, 0.012f, 0.035f, 0.055f, 0.10f)
+        drawCube(0f, 0.92f, 0.097f, 0.30f, 0.055f, 0.012f, 0.015f, 0.02f, 0.035f)
+        // Side buttons: power on the right, volume and action key on the left.
+        drawCube(0.615f, 0.42f, 0f, 0.055f, 0.34f, 0.09f, 0.62f, 0.67f, 0.75f)
+        drawCube(-0.615f, 0.48f, 0f, 0.055f, 0.23f, 0.09f, 0.62f, 0.67f, 0.75f)
+        drawCube(-0.615f, 0.12f, 0f, 0.055f, 0.23f, 0.09f, 0.62f, 0.67f, 0.75f)
+        drawCube(-0.615f, -0.22f, 0f, 0.055f, 0.16f, 0.09f, 0.62f, 0.67f, 0.75f)
+        // Camera lenses on the rear.
+        for (i in 0..2) drawCube(-0.39f + (i % 2) * 0.20f, 0.82f - (i / 2) * 0.20f, -0.09f, 0.12f, 0.12f, 0.035f, 0.025f, 0.035f, 0.055f)
+        // Dynamic screen damage: dark regions, dead-pixel clusters and crack lines.
+        if (damage > 0) {
+            val d = damage.coerceAtMost(100) / 100f
+            if (damage > 18) drawCube(-0.27f, -0.50f, 0.099f, 0.36f * d + 0.10f, 0.42f * d + 0.10f, 0.008f, 0.008f, 0.012f, 0.02f)
+            if (damage > 38) drawCube(0.29f, 0.30f, 0.10f, 0.16f, 0.34f, 0.009f, 0.01f, 0.012f, 0.025f)
+            if (damage > 55) {
+                for (i in 0..7) drawCube(-0.42f + i * 0.12f, -0.72f + (i % 3) * 0.13f, 0.108f, 0.018f, 0.018f, 0.006f, 0.68f, 0.86f, 0.98f)
+            }
+            drawCracks()
+        }
+        if (showInternals) {
+            // Exploded-view internals, represented as separate floating component meshes.
+            drawCube(-0.85f, 0.25f, 0.18f, 0.32f, 0.70f, 0.07f, 0.22f, 0.48f, 0.34f)
+            drawCube(0.86f, 0.10f, 0.18f, 0.38f, 0.72f, 0.045f, 0.15f, 0.18f, 0.22f)
+            drawCube(0f, -1.32f, 0.20f, 0.48f, 0.16f, 0.05f, 0.72f, 0.72f, 0.76f)
+            drawCube(0f, 1.35f, 0.20f, 0.30f, 0.25f, 0.08f, 0.20f, 0.25f, 0.32f)
+        }
+    }
+
+    private fun drawCracks() {
+        // Thin angular crack segments rendered as tiny raised glass splinters.
+        for (i in 0 until min(10, damage / 7 + 1)) {
+            val x = -0.38f + (i % 4) * 0.21f
+            val y = 0.48f - (i / 4) * 0.42f
+            drawCube(x, y, 0.111f, 0.012f, 0.42f, 0.008f, 0.72f, 0.86f, 0.96f)
+            drawCube(x + 0.09f, y - 0.13f, 0.112f, 0.20f, 0.012f, 0.008f, 0.72f, 0.86f, 0.96f)
+        }
+    }
+
+    private fun drawCube(cx: Float, cy: Float, cz: Float, w: Float, h: Float, d: Float, r: Float, g: Float, b: Float) {
+        val x0 = cx - w/2; val x1 = cx + w/2
+        val y0 = cy - h/2; val y1 = cy + h/2
+        val z0 = cz - d/2; val z1 = cz + d/2
+        val v = floatArrayOf(
+            x0,y0,z1, x1,y0,z1, x1,y1,z1, x0,y0,z1, x1,y1,z1, x0,y1,z1,
+            x1,y0,z0, x0,y0,z0, x0,y1,z0, x1,y0,z0, x0,y1,z0, x1,y1,z0,
+            x0,y1,z1, x1,y1,z1, x1,y1,z0, x0,y1,z1, x1,y1,z0, x0,y1,z0,
+            x0,y0,z0, x1,y0,z0, x1,y0,z1, x0,y0,z0, x1,y0,z1, x0,y0,z1,
+            x1,y0,z1, x1,y0,z0, x1,y1,z0, x1,y0,z1, x1,y1,z0, x1,y1,z1,
+            x0,y0,z0, x0,y0,z1, x0,y1,z1, x0,y0,z0, x0,y1,z1, x0,y1,z0
+        )
+        val fb: FloatBuffer = ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        fb.put(v).position(0)
+        GLES20.glUniformMatrix4fv(mvp, 1, false, mvpMatrix, 0)
+        GLES20.glUniform4f(color, r, g, b, 1f)
+        GLES20.glEnableVertexAttribArray(position)
+        GLES20.glVertexAttribPointer(position, 3, GLES20.GL_FLOAT, false, 0, fb)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 36)
+        GLES20.glDisableVertexAttribArray(position)
+    }
+
+    fun setDamage(value: Int) { damage = value.coerceIn(0, 100) }
+    fun touchDown(x: Float, y: Float) { lastX = x; lastY = y; dragging = true }
+    fun touchMove(x: Float, y: Float) {
+        if (!dragging) return
+        angleY += (x - lastX) * 0.55f
+        angleX = (angleX + (y - lastY) * 0.28f).coerceIn(-55f, 55f)
+        lastX = x; lastY = y
+    }
+    fun touchUp() { dragging = false }
 }
