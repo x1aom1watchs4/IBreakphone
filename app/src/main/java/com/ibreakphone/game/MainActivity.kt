@@ -158,6 +158,9 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
     @Volatile var locked = true
     @Volatile private var impactX = 0f
     @Volatile private var impactY = -0.15f
+    private val impactXs = FloatArray(12)
+    private val impactYs = FloatArray(12)
+    @Volatile private var impactCount = 0
     @Volatile private var lastHitAt = 0L
     private var program = 0
     private var position = 0
@@ -346,41 +349,47 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         GLES20.glDisableVertexAttribArray(position)
     }
 
-    private fun drawCrackLine(x1: Float, y1: Float, x2: Float, y2: Float, z: Float, width: Float, r: Float, g: Float, b: Float) {
-        val dx = x2 - x1
-        val dy = y2 - y1
-        val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
-        val ox = -dy / len * width * 0.5f
-        val oy = dx / len * width * 0.5f
-        drawMesh(floatArrayOf(
-            x1 + ox, y1 + oy, z, x1 - ox, y1 - oy, z, x2 + ox, y2 + oy, z,
-            x1 - ox, y1 - oy, z, x2 - ox, y2 - oy, z, x2 + ox, y2 + oy, z
-        ), r, g, b)
-    }
-
     private fun drawCracks() {
-        val level = damage.coerceAtMost(100)
-        val count = (4 + level / 4).coerceAtMost(28)
-        val cx = impactX
-        val cy = impactY
-        for (i in 0 until count) {
-            val angle = (i * 137.5f + 17f) * (PI.toFloat() / 180f)
-            val length = (0.18f + level / 100f * 0.68f) * (0.68f + (i % 5) * 0.09f)
-            val ex = (cx + cos(angle) * length).coerceIn(-0.52f, 0.52f)
-            val ey = (cy + sin(angle) * length).coerceIn(-0.98f, 0.98f)
-            drawCrackLine(cx, cy, ex, ey, 0.116f, 0.014f, 0.018f, 0.025f, 0.045f)
-            drawCrackLine(cx, cy, ex, ey, 0.120f, 0.005f, 0.82f, 0.91f, 0.98f)
-            if (i % 2 == 0) {
-                val bx = cx + cos(angle) * length * 0.56f
-                val by = cy + sin(angle) * length * 0.56f
-                val branch = angle + if (i % 4 == 0) 0.78f else -0.78f
-                val bx2 = (bx + cos(branch) * length * 0.34f).coerceIn(-0.52f, 0.52f)
-                val by2 = (by + sin(branch) * length * 0.34f).coerceIn(-0.98f, 0.98f)
-                drawCrackLine(bx, by, bx2, by2, 0.117f, 0.010f, 0.018f, 0.025f, 0.045f)
-                drawCrackLine(bx, by, bx2, by2, 0.121f, 0.004f, 0.72f, 0.84f, 0.94f)
+        val shadow = ArrayList<Float>()
+        val highlights = ArrayList<Float>()
+        fun addLine(out: ArrayList<Float>, x1: Float, y1: Float, x2: Float, y2: Float, z: Float, width: Float) {
+            val dx = x2 - x1
+            val dy = y2 - y1
+            val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
+            val ox = -dy / len * width * 0.5f
+            val oy = dx / len * width * 0.5f
+            out.addAll(listOf(
+                x1 + ox, y1 + oy, z, x1 - ox, y1 - oy, z, x2 + ox, y2 + oy, z,
+                x1 - ox, y1 - oy, z, x2 - ox, y2 - oy, z, x2 + ox, y2 + oy, z
+            ))
+        }
+        synchronized(this) {
+            val total = impactCount
+            for (hit in 0 until total) {
+                val cx = impactXs[hit]
+                val cy = impactYs[hit]
+                val rays = 6 + (damage / 25).coerceAtMost(4)
+                for (i in 0 until rays) {
+                    val angle = (i * 137.5f + hit * 31f + 17f) * (PI.toFloat() / 180f)
+                    val length = (0.22f + damage.coerceAtMost(100) / 100f * 0.62f) * (0.68f + (i % 4) * 0.10f)
+                    val ex = (cx + cos(angle) * length).coerceIn(-0.52f, 0.52f)
+                    val ey = (cy + sin(angle) * length).coerceIn(-0.98f, 0.98f)
+                    addLine(shadow, cx, cy, ex, ey, 0.116f, 0.014f)
+                    addLine(highlights, cx, cy, ex, ey, 0.120f, 0.0045f)
+                    if (i % 2 == 0) {
+                        val bx = cx + cos(angle) * length * 0.56f
+                        val by = cy + sin(angle) * length * 0.56f
+                        val branch = angle + if (i % 4 == 0) 0.78f else -0.78f
+                        val bx2 = (bx + cos(branch) * length * 0.34f).coerceIn(-0.52f, 0.52f)
+                        val by2 = (by + sin(branch) * length * 0.34f).coerceIn(-0.98f, 0.98f)
+                        addLine(shadow, bx, by, bx2, by2, 0.117f, 0.010f)
+                        addLine(highlights, bx, by, bx2, by2, 0.121f, 0.0035f)
+                    }
+                }
             }
         }
-        drawRoundedPlate(cx, cy, 0.116f, 0.045f, 0.045f, 0.004f, 0.022f, 0.012f, 0.018f, 0.028f)
+        if (shadow.isNotEmpty()) drawMesh(shadow.toFloatArray(), 0.018f, 0.025f, 0.045f)
+        if (highlights.isNotEmpty()) drawMesh(highlights.toFloatArray(), 0.82f, 0.91f, 0.98f)
     }
 
     private fun drawCube(cx: Float, cy: Float, cz: Float, w: Float, h: Float, d: Float, r: Float, g: Float, b: Float) {
@@ -405,10 +414,20 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         GLES20.glDisableVertexAttribArray(position)
     }
 
-    fun updateDamage(value: Int) { damage = value.coerceIn(0, 100) }
+    fun updateDamage(value: Int) { damage = value.coerceAtLeast(0); if (value == 0) impactCount = 0 }
     fun registerHit(x: Float, y: Float, strength: Int) {
         impactX = x.coerceIn(-0.48f, 0.48f)
         impactY = y.coerceIn(-0.94f, 0.94f)
+        synchronized(this) {
+            if (impactCount == impactXs.size) {
+                System.arraycopy(impactXs, 1, impactXs, 0, impactXs.size - 1)
+                System.arraycopy(impactYs, 1, impactYs, 0, impactYs.size - 1)
+                impactCount--
+            }
+            impactXs[impactCount] = impactX
+            impactYs[impactCount] = impactY
+            impactCount++
+        }
         lastHitAt = System.currentTimeMillis()
         damage = (damage + strength).coerceAtMost(Int.MAX_VALUE - 100)
     }
