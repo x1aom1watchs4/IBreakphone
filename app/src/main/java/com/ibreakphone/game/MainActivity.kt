@@ -346,17 +346,41 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         GLES20.glDisableVertexAttribArray(position)
     }
 
+    private fun drawCrackLine(x1: Float, y1: Float, x2: Float, y2: Float, z: Float, width: Float, r: Float, g: Float, b: Float) {
+        val dx = x2 - x1
+        val dy = y2 - y1
+        val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
+        val ox = -dy / len * width * 0.5f
+        val oy = dx / len * width * 0.5f
+        drawMesh(floatArrayOf(
+            x1 + ox, y1 + oy, z, x1 - ox, y1 - oy, z, x2 + ox, y2 + oy, z,
+            x1 - ox, y1 - oy, z, x2 - ox, y2 - oy, z, x2 + ox, y2 + oy, z
+        ), r, g, b)
+    }
+
     private fun drawCracks() {
-        val count = min(12, damage / 6 + 1)
+        val level = damage.coerceAtMost(100)
+        val count = (4 + level / 4).coerceAtMost(28)
+        val cx = impactX
+        val cy = impactY
         for (i in 0 until count) {
-            val angle = (i * 47f + 13f) * (PI.toFloat() / 180f)
-            val length = 0.16f + (damage / 100f) * 0.42f
-            val x = (impactX + cos(angle) * length * 0.48f).coerceIn(-0.48f, 0.48f)
-            val y = (impactY + sin(angle) * length * 0.48f).coerceIn(-0.94f, 0.94f)
-            drawCube(x, y, 0.111f, 0.012f, length, 0.008f, 0.72f, 0.86f, 0.96f)
-            drawCube(x + cos(angle) * 0.07f, y + sin(angle) * 0.07f, 0.112f,
-                0.15f, 0.012f, 0.008f, 0.72f, 0.86f, 0.96f)
+            val angle = (i * 137.5f + 17f) * (PI.toFloat() / 180f)
+            val length = (0.18f + level / 100f * 0.68f) * (0.68f + (i % 5) * 0.09f)
+            val ex = (cx + cos(angle) * length).coerceIn(-0.52f, 0.52f)
+            val ey = (cy + sin(angle) * length).coerceIn(-0.98f, 0.98f)
+            drawCrackLine(cx, cy, ex, ey, 0.116f, 0.014f, 0.018f, 0.025f, 0.045f)
+            drawCrackLine(cx, cy, ex, ey, 0.120f, 0.005f, 0.82f, 0.91f, 0.98f)
+            if (i % 2 == 0) {
+                val bx = cx + cos(angle) * length * 0.56f
+                val by = cy + sin(angle) * length * 0.56f
+                val branch = angle + if (i % 4 == 0) 0.78f else -0.78f
+                val bx2 = (bx + cos(branch) * length * 0.34f).coerceIn(-0.52f, 0.52f)
+                val by2 = (by + sin(branch) * length * 0.34f).coerceIn(-0.98f, 0.98f)
+                drawCrackLine(bx, by, bx2, by2, 0.117f, 0.010f, 0.018f, 0.025f, 0.045f)
+                drawCrackLine(bx, by, bx2, by2, 0.121f, 0.004f, 0.72f, 0.84f, 0.94f)
+            }
         }
+        drawRoundedPlate(cx, cy, 0.116f, 0.045f, 0.045f, 0.004f, 0.022f, 0.012f, 0.018f, 0.028f)
     }
 
     private fun drawCube(cx: Float, cy: Float, cz: Float, w: Float, h: Float, d: Float, r: Float, g: Float, b: Float) {
