@@ -136,9 +136,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
             center(canvas, toast, 200f, 113f, 11f, Color.WHITE, true)
             postInvalidateDelayed(250)
         }
-        canvas.restore()
-            postInvalidateDelayed(16)
-        }
+        postInvalidateDelayed(16)
         canvas.restore()
     }
 
