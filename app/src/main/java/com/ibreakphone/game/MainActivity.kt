@@ -17,6 +17,9 @@ import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.min
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
 
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,9 +66,8 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     private var toastAt = 0L
     private var hitPower = 1
     private var hammerAt = 0L
-    private val scale get() = min(width / 400f, height / 800f)
-    private val ox get() = (width - 400f * scale) / 2f
-    private val oy get() = (height - 800f * scale) / 2f
+    private val scaleX get() = width.coerceAtLeast(1) / 400f
+    private val scaleY get() = height.coerceAtLeast(1) / 800f
 
     private fun box(c: Canvas, x: Float, y: Float, w: Float, h: Float, color: Int, radius: Float = 16f) {
         paint.color = color; paint.style = Paint.Style.FILL
@@ -85,10 +87,8 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val s = scale
         canvas.save()
-        canvas.translate(ox, oy)
-        canvas.scale(s, s)
+        canvas.scale(scaleX, scaleY)
 
         // Transparent overlay: the 3D scene remains visible above the control dock.
         box(canvas, 0f, 0f, 400f, 82f, Color.argb(232, 13, 18, 32), 0f)
@@ -165,8 +165,8 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.action != MotionEvent.ACTION_UP) return e.y > height * 0.59f
-        val x = (e.x - ox) / scale
-        val y = (e.y - oy) / scale
+        val x = e.x / scaleX
+        val y = e.y / scaleY
         if (y < 490f) return false
         when {
             y in 550f..592f && x < 100f -> { model = (model - 1 + models.size) % models.size; hits = 0; scene.phoneRenderer.updateDamage(0); scene.phoneRenderer.setModel(model); toast("Выбран " + models[model]) }
@@ -180,7 +180,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
                 hits++
                 hammerAt = System.currentTimeMillis()
                 val strength = (tool + 1) * (1 + hits / 5)
-                scene.phoneRenderer.updateDamage(min(100, scene.phoneRenderer.damage + strength))
+                scene.phoneRenderer.registerHit(0f, -0.15f, strength)
                 coins += 10
                 toast("Молоток: удар $hits • +10 монет")
             }
@@ -206,6 +206,8 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
 private class PhoneRenderer : GLSurfaceView.Renderer {
     @Volatile var damage = 0
     @Volatile var showInternals = false
+    @Volatile private var impactX = 0f
+    @Volatile private var impactY = -0.15f
     private var program = 0
     private var position = 0
     private var color = 0
@@ -275,10 +277,28 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         val duo = modelIndex == 18
         val bodyW = if (duo) 1.42f else if (classic) 1.12f else 1.20f
         val bodyH = if (classic) 2.12f else 2.22f
-        drawCube(0f, 0f, 0f, bodyW, bodyH, 0.16f, 0.24f, 0.28f, 0.36f)
-        // Screen proportions and front camera details vary by model generation.
+        drawRoundedPlate(0f, 0f, 0f, bodyW, bodyH, 0.16f, 0.15f, 0.34f, 0.38f, 0.44f)
         val screenW = bodyW - 0.10f
-        drawCube(0f, 0f, 0.086f, screenW, bodyH - 0.10f, 0.012f, if (displayOn) 0.12f else 0.006f, if (displayOn) 0.24f else 0.009f, if (displayOn) 0.42f else 0.014f)
+        drawRoundedPlate(0f, 0f, 0.086f, screenW, bodyH - 0.10f, 0.012f, 0.105f,
+            if (displayOn) 0.035f else 0.006f, if (displayOn) 0.075f else 0.009f,
+            if (displayOn) 0.14f else 0.014f)
+        if (displayOn && !showInternals) {
+            drawRoundedPlate(0f, 0.91f, 0.096f, screenW - 0.12f, 0.025f, 0.006f, 0.01f, 0.42f, 0.58f, 0.78f)
+            val appColors = arrayOf(
+                floatArrayOf(0.18f,0.55f,0.88f), floatArrayOf(0.22f,0.68f,0.42f),
+                floatArrayOf(0.85f,0.32f,0.28f), floatArrayOf(0.88f,0.66f,0.18f),
+                floatArrayOf(0.46f,0.36f,0.78f), floatArrayOf(0.18f,0.65f,0.72f),
+                floatArrayOf(0.78f,0.38f,0.58f), floatArrayOf(0.34f,0.48f,0.72f),
+                floatArrayOf(0.78f,0.48f,0.22f), floatArrayOf(0.28f,0.62f,0.48f),
+                floatArrayOf(0.38f,0.44f,0.56f), floatArrayOf(0.68f,0.38f,0.32f))
+            for (i in appColors.indices) {
+                val col = i % 4
+                val row = i / 4
+                drawRoundedPlate(-0.36f + col * 0.24f, 0.48f - row * 0.34f, 0.102f,
+                    0.16f, 0.16f, 0.008f, 0.035f, appColors[i][0], appColors[i][1], appColors[i][2])
+            }
+            drawRoundedPlate(0f, -0.83f, 0.101f, screenW - 0.14f, 0.20f, 0.008f, 0.07f, 0.10f, 0.16f, 0.24f)
+        }
         if (duo) drawCube(0f, 0f, 0.096f, 0.018f, bodyH - 0.12f, 0.008f, 0.02f, 0.03f, 0.05f)
         else if (classic) drawCube(0f, 0.94f, 0.097f, 0.10f, 0.035f, 0.012f, 0.015f, 0.02f, 0.035f)
         else drawCube(0f, 0.98f, 0.097f, 0.30f, 0.055f, 0.012f, 0.015f, 0.02f, 0.035f)
@@ -310,13 +330,58 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         }
     }
 
+
+    private fun drawRoundedPlate(cx: Float, cy: Float, cz: Float, w: Float, h: Float,
+                                 depth: Float, radius: Float, r: Float, g: Float, b: Float) {
+        val rr = radius.coerceAtMost(min(w, h) * 0.48f)
+        val points = ArrayList<Pair<Float, Float>>()
+        val corners = arrayOf(
+            Pair(cx + w/2f - rr, cy + h/2f - rr) to 0f,
+            Pair(cx - w/2f + rr, cy + h/2f - rr) to 90f,
+            Pair(cx - w/2f + rr, cy - h/2f + rr) to 180f,
+            Pair(cx + w/2f - rr, cy - h/2f + rr) to 270f)
+        for ((center, start) in corners) for (step in 0..6) {
+            val a = (start + step * 15f) * (PI.toFloat() / 180f)
+            points.add(Pair(center.first + cos(a) * rr, center.second + sin(a) * rr))
+        }
+        val verts = ArrayList<Float>()
+        val front = cz + depth / 2f
+        val back = cz - depth / 2f
+        fun tri(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float,
+                dx: Float, dy: Float, dz: Float) {
+            verts.addAll(listOf(ax, ay, az, bx, by, bz, dx, dy, dz))
+        }
+        for (i in points.indices) {
+            val p = points[i]; val q = points[(i + 1) % points.size]
+            tri(cx, cy, front, p.first, p.second, front, q.first, q.second, front)
+            tri(cx, cy, back, q.first, q.second, back, p.first, p.second, back)
+            tri(p.first, p.second, back, q.first, q.second, back, q.first, q.second, front)
+            tri(p.first, p.second, back, q.first, q.second, front, p.first, p.second, front)
+        }
+        drawMesh(verts.toFloatArray(), r, g, b)
+    }
+
+    private fun drawMesh(v: FloatArray, r: Float, g: Float, b: Float) {
+        val fb = ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        fb.put(v).position(0)
+        GLES20.glUniformMatrix4fv(mvp, 1, false, mvpMatrix, 0)
+        GLES20.glUniform4f(color, r, g, b, 1f)
+        GLES20.glEnableVertexAttribArray(position)
+        GLES20.glVertexAttribPointer(position, 3, GLES20.GL_FLOAT, false, 0, fb)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, v.size / 3)
+        GLES20.glDisableVertexAttribArray(position)
+    }
+
     private fun drawCracks() {
-        // Thin angular crack segments rendered as tiny raised glass splinters.
-        for (i in 0 until min(10, damage / 7 + 1)) {
-            val x = -0.38f + (i % 4) * 0.21f
-            val y = 0.48f - (i / 4) * 0.42f
-            drawCube(x, y, 0.111f, 0.012f, 0.42f, 0.008f, 0.72f, 0.86f, 0.96f)
-            drawCube(x + 0.09f, y - 0.13f, 0.112f, 0.20f, 0.012f, 0.008f, 0.72f, 0.86f, 0.96f)
+        val count = min(12, damage / 6 + 1)
+        for (i in 0 until count) {
+            val angle = (i * 47f + 13f) * (PI.toFloat() / 180f)
+            val length = 0.16f + (damage / 100f) * 0.42f
+            val x = (impactX + cos(angle) * length * 0.48f).coerceIn(-0.48f, 0.48f)
+            val y = (impactY + sin(angle) * length * 0.48f).coerceIn(-0.94f, 0.94f)
+            drawCube(x, y, 0.111f, 0.012f, length, 0.008f, 0.72f, 0.86f, 0.96f)
+            drawCube(x + cos(angle) * 0.07f, y + sin(angle) * 0.07f, 0.112f,
+                0.15f, 0.012f, 0.008f, 0.72f, 0.86f, 0.96f)
         }
     }
 
@@ -343,6 +408,11 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
     }
 
     fun updateDamage(value: Int) { damage = value.coerceIn(0, 100) }
+    fun registerHit(x: Float, y: Float, strength: Int) {
+        impactX = x.coerceIn(-0.48f, 0.48f)
+        impactY = y.coerceIn(-0.94f, 0.94f)
+        damage = (damage + strength).coerceIn(0, 100)
+    }
     fun touchDown(x: Float, y: Float) { lastX = x; lastY = y; startX = x; startY = y; dragging = true }
     fun touchMove(x: Float, y: Float) {
         if (!dragging) return
@@ -359,6 +429,10 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
                 displayOn = !displayOn
             } else if (nx > 0.17f && nx < 0.39f && ny > 0.34f && ny < 0.59f) {
                 volume = (volume + 1) % 11
+            } else if (nx > 0.28f && nx < 0.72f && ny > 0.18f && ny < 0.82f) {
+                val localX = ((nx - 0.5f) * 1.15f).coerceIn(-0.48f, 0.48f)
+                val localY = ((0.5f - ny) * 2.0f).coerceIn(-0.94f, 0.94f)
+                registerHit(localX, localY, 8)
             }
         }
         dragging = false
