@@ -388,27 +388,33 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         lastHitAt = System.currentTimeMillis()
         damage = (damage + strength).coerceAtMost(Int.MAX_VALUE - 100)
     }
-    fun touchDown(x: Float, y: Float) { lastX = x; lastY = y; startX = x; startY = y; dragging = true }
+    fun touchDown(x: Float, y: Float) {
+        lastX = x; lastY = y; startX = x; startY = y; dragging = true
+    }
     fun touchMove(x: Float, y: Float) {
-        if (!dragging) return
+        if (!dragging || locked) return
         angleY += (x - lastX) * 0.55f
         angleX = (angleX + (y - lastY) * 0.28f).coerceIn(-55f, 55f)
         lastX = x; lastY = y
     }
     fun touchUp(x: Float, y: Float, width: Int, height: Int) {
-        if (dragging && kotlin.math.abs(x - startX) < 14f && kotlin.math.abs(y - startY) < 14f) {
-            val nx = x / width.coerceAtLeast(1)
-            val ny = y / height.coerceAtLeast(1)
-            // Tapping the rendered side-key positions operates the simulated hardware.
-            if (nx > 0.61f && nx < 0.82f && ny > 0.34f && ny < 0.59f) {
-                displayOn = !displayOn
-            } else if (nx > 0.17f && nx < 0.39f && ny > 0.34f && ny < 0.59f) {
-                volume = (volume + 1) % 11
-            } else if (nx > 0.28f && nx < 0.72f && ny > 0.18f && ny < 0.82f) {
-                val localX = ((nx - 0.5f) * 1.15f).coerceIn(-0.48f, 0.48f)
-                val localY = ((0.5f - ny) * 2.0f).coerceIn(-0.94f, 0.94f)
-                registerHit(localX, localY, 8)
+        val dx = x - startX
+        val dy = y - startY
+        val nx = x / width.coerceAtLeast(1)
+        val ny = y / height.coerceAtLeast(1)
+        if (locked) {
+            if (startY - y > 45f && nx in 0.25f..0.75f && ny in 0.18f..0.82f) {
+                locked = false
+                lastHitAt = 0L
             }
+            dragging = false
+            return
+        }
+        if (dragging && kotlin.math.abs(dx) < 14f && kotlin.math.abs(dy) < 14f &&
+            nx in 0.28f..0.72f && ny in 0.18f..0.82f) {
+            val localX = ((nx - 0.5f) * 1.15f).coerceIn(-0.48f, 0.48f)
+            val localY = ((0.5f - ny) * 2.0f).coerceIn(-0.94f, 0.94f)
+            registerHit(localX, localY, 8)
         }
         dragging = false
     }
