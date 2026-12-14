@@ -65,8 +65,8 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     private var toast = "Проведи пальцем по телефону, чтобы вращать"
     private var toastAt = 0L
     private var hitPower = 1
-    private val scaleX get() = width.coerceAtLeast(1) / 400f
-    private val scaleY get() = height.coerceAtLeast(1) / 800f
+    private val uiScaleX get() = width.coerceAtLeast(1) / 400f
+    private val uiScaleY get() = height.coerceAtLeast(1) / 800f
 
     private fun box(c: Canvas, x: Float, y: Float, w: Float, h: Float, color: Int, radius: Float = 16f) {
         paint.color = color; paint.style = Paint.Style.FILL
@@ -87,7 +87,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.save()
-        canvas.scale(scaleX, scaleY)
+        canvas.scale(uiScaleX, uiScaleY)
 
         // Transparent overlay: the 3D scene remains visible above the control dock.
         box(canvas, 0f, 0f, 400f, 82f, Color.argb(232, 13, 18, 32), 0f)
@@ -150,8 +150,8 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.action != MotionEvent.ACTION_UP) return e.y > height * 0.59f
-        val x = e.x / scaleX
-        val y = e.y / scaleY
+        val x = e.x / uiScaleX
+        val y = e.y / uiScaleY
         if (y < 490f) return false
         when {
             y in 550f..592f && x < 100f -> { model = (model - 1 + models.size) % models.size; hits = 0; scene.phoneRenderer.updateDamage(0); scene.phoneRenderer.setModel(model); toast("Выбран " + models[model]) }
