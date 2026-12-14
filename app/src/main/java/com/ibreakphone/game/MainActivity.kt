@@ -55,16 +55,10 @@ private class PhoneScene(context: android.content.Context) : GLSurfaceView(conte
 private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val models = (1..18).map { "iPhone $it" } + "iPhone Duo"
-    private val prices = intArrayOf(0, 100, 350, 900)
-    private val tools = listOf("Палец", "Импульс", "Плазма", "Мега")
     private var model = 0
-    private var coins = 0
-    private var tool = 0
-    private var hits = 0
     private var appPage = 0
     private var toast = "Проведи пальцем по телефону, чтобы вращать"
     private var toastAt = 0L
-    private var hitPower = 1
     private val uiScaleX get() = width.coerceAtLeast(1) / 400f
     private val uiScaleY get() = height.coerceAtLeast(1) / 800f
 
@@ -88,52 +82,30 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
         super.onDraw(canvas)
         canvas.save()
         canvas.scale(uiScaleX, uiScaleY)
-
-        // Transparent overlay: the 3D scene remains visible above the control dock.
-        box(canvas, 0f, 0f, 400f, 82f, Color.argb(232, 13, 18, 32), 0f)
-        label(canvas, "iBreakPhone 3D", 18f, 34f, 24f, Color.WHITE, true)
-        label(canvas, "3D LAB  •  PHONE SIMULATOR", 20f, 57f, 10f, Color.rgb(151, 174, 212))
-        box(canvas, 282f, 17f, 104f, 42f, Color.rgb(48, 59, 88), 14f)
-        center(canvas, "◆ $coins", 334f, 44f, 17f, Color.rgb(255, 220, 110), true)
-
-        // Model and device OS selection.
-        box(canvas, 16f, 490f, 368f, 118f, Color.argb(235, 27, 35, 57), 20f)
-        center(canvas, models[model], 200f, 516f, 18f, Color.WHITE, true)
-        center(canvas, osVersion(), 200f, 538f, 11f, Color.rgb(170, 197, 235))
-        box(canvas, 27f, 550f, 48f, 42f, Color.rgb(62, 77, 111), 12f)
-        box(canvas, 325f, 550f, 48f, 42f, Color.rgb(62, 77, 111), 12f)
-        center(canvas, "‹", 51f, 580f, 28f)
-        center(canvas, "›", 349f, 580f, 28f)
-        box(canvas, 112f, 550f, 176f, 42f, Color.rgb(36, 126, 104), 12f)
-        center(canvas, if (scene.phoneRenderer.displayOn) "ВЫКЛЮЧИТЬ ЭКРАН" else "ВКЛЮЧИТЬ ТЕЛЕФОН", 200f, 576f, 11f, Color.WHITE, true)
-        center(canvas, "Вращай телефон пальцем • удар — зелёная кнопка", 200f, 600f, 9f, Color.rgb(183, 199, 224))
-
-        // Simulated phone OS and working app shortcuts.
-        box(canvas, 16f, 618f, 368f, 76f, Color.rgb(34, 43, 68), 17f)
-        val pageTitle = if (appPage == 0) "Домашний экран" else if (appPage == 1) "Настройки устройства" else "Диагностика дисплея"
-        label(canvas, pageTitle, 29f, 640f, 12f, Color.WHITE, true)
-        val apps = if (appPage == 0) listOf("Камера", "Фото", "Музыка", "Часы") else if (appPage == 1) listOf("Экран", "Звук", "Батарея", "О телефоне") else listOf("Пиксели", "Сенсор", "Плата", "Назад")
-        for (i in apps.indices) {
-            val x = 28f + i * 91f
-            box(canvas, x, 648f, 76f, 36f, if (i == 0) Color.rgb(73, 113, 174) else Color.rgb(55, 68, 99), 9f)
-            center(canvas, apps[i], x + 38f, 671f, 10f, Color.WHITE, true)
+        box(canvas, 0f, 0f, 400f, 72f, Color.argb(230, 13, 18, 32), 0f)
+        label(canvas, "iBreakPhone", 18f, 32f, 23f, Color.WHITE, true)
+        label(canvas, if (scene.phoneRenderer.locked) "ЭКРАН БЛОКИРОВКИ • ПРОВЕДИ ВВЕРХ" else "КАСАЙСЯ ТЕЛЕФОНА, ЧТОБЫ УДАРИТЬ", 20f, 54f, 10f, Color.rgb(170, 197, 235), true)
+        if (scene.phoneRenderer.locked) {
+            center(canvas, "09:41", 200f, 365f, 48f, Color.WHITE, false)
+            center(canvas, "Понедельник, 14 декабря", 200f, 390f, 12f)
+            center(canvas, "ПРОВЕДИ ВВЕРХ, ЧТОБЫ ОТКРЫТЬ", 200f, 535f, 10f, Color.WHITE, true)
+        } else {
+            box(canvas, 18f, 650f, 364f, 132f, Color.argb(235, 22, 30, 49), 18f)
+            center(canvas, models[model], 200f, 678f, 17f, Color.WHITE, true)
+            center(canvas, osVersion(), 200f, 698f, 10f, Color.rgb(170, 197, 235))
+            box(canvas, 28f, 710f, 48f, 42f, Color.rgb(62, 77, 111), 12f)
+            box(canvas, 324f, 710f, 48f, 42f, Color.rgb(62, 77, 111), 12f)
+            center(canvas, "‹", 52f, 739f, 28f)
+            center(canvas, "›", 348f, 739f, 28f)
+            box(canvas, 92f, 710f, 94f, 42f, Color.rgb(47, 91, 135), 11f)
+            box(canvas, 198f, 710f, 94f, 42f, Color.rgb(36, 126, 104), 11f)
+            center(canvas, if (scene.phoneRenderer.showInternals) "СОБРАТЬ" else "ВНУТРИ", 139f, 737f, 11f, Color.WHITE, true)
+            center(canvas, "СБРОС", 245f, 737f, 11f, Color.WHITE, true)
+            center(canvas, "УДАРЫ БЕСКОНЕЧНЫЕ • КАСАЙСЯ ЛЮБОЙ ТОЧКИ ЭКРАНА", 200f, 771f, 9f, Color.rgb(183, 199, 224))
         }
-
-        // Game controls.
-        box(canvas, 16f, 706f, 176f, 58f, Color.rgb(36, 166, 130), 15f)
-        center(canvas, "УДАР МОЛОТКОМ  +10", 104f, 742f, 13f, Color.WHITE, true)
-        box(canvas, 208f, 706f, 176f, 58f, Color.rgb(99, 86, 192), 15f)
-        center(canvas, "МАГАЗИН", 296f, 742f, 16f, Color.WHITE, true)
-        box(canvas, 16f, 773f, 114f, 20f, Color.rgb(51, 68, 100), 7f)
-        box(canvas, 143f, 773f, 114f, 20f, Color.rgb(51, 68, 100), 7f)
-        box(canvas, 270f, 773f, 114f, 20f, Color.rgb(51, 68, 100), 7f)
-        center(canvas, "ВНУТРИ", 73f, 787f, 10f)
-        center(canvas, "ОС", 200f, 787f, 10f)
-        center(canvas, "РЕМОНТ", 327f, 787f, 10f)
-
-        if (System.currentTimeMillis() - toastAt < 2200L) {
-            box(canvas, 30f, 91f, 340f, 34f, Color.argb(225, 9, 14, 26), 11f)
-            center(canvas, toast, 200f, 113f, 11f, Color.WHITE, true)
+        if (System.currentTimeMillis() - toastAt < 2200L && toast.isNotEmpty()) {
+            box(canvas, 30f, 86f, 340f, 34f, Color.argb(225, 9, 14, 26), 11f)
+            center(canvas, toast, 200f, 108f, 11f, Color.WHITE, true)
             postInvalidateDelayed(250)
         }
         postInvalidateDelayed(16)
@@ -149,37 +121,30 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.action != MotionEvent.ACTION_UP) return e.y > height * 0.59f
         val x = e.x / uiScaleX
         val y = e.y / uiScaleY
-        if (y < 490f) return false
+        if (scene.phoneRenderer.locked || y < 640f) return false
+        if (e.action != MotionEvent.ACTION_UP) return true
         when {
-            y in 550f..592f && x < 100f -> { model = (model - 1 + models.size) % models.size; hits = 0; scene.phoneRenderer.updateDamage(0); scene.phoneRenderer.setModel(model); toast("Выбран " + models[model]) }
-            y in 550f..592f && x > 300f -> { model = (model + 1) % models.size; hits = 0; scene.phoneRenderer.updateDamage(0); scene.phoneRenderer.setModel(model); toast("Выбран " + models[model]) }
-            y in 550f..592f && x in 100f..300f -> { scene.phoneRenderer.displayOn = !scene.phoneRenderer.displayOn; toast(if (scene.phoneRenderer.displayOn) "Телефон включён" else "Экран выключен") }
-            y in 648f..690f -> {
-                appPage = if (x < 100f) 1 else if (x < 200f) 2 else 0
-                toast(if (appPage == 1) "Открыты настройки устройства" else if (appPage == 2) "Запущена диагностика экрана" else "Домашний экран")
+            y >= 700f && x < 90f -> {
+                model = (model - 1 + models.size) % models.size
+                scene.phoneRenderer.updateDamage(0)
+                scene.phoneRenderer.setModel(model)
+                toast("Выбран " + models[model])
             }
-            y in 706f..765f && x < 200f -> {
-                hits++
-                val strength = (tool + 1) * (1 + hits / 5)
-                scene.phoneRenderer.registerHit(0f, -0.15f, strength)
-                coins += 10
-                toast("Молоток: удар $hits • +10 монет")
+            y >= 700f && x > 310f -> {
+                model = (model + 1) % models.size
+                scene.phoneRenderer.updateDamage(0)
+                scene.phoneRenderer.setModel(model)
+                toast("Выбран " + models[model])
             }
-            y in 706f..765f && x >= 200f -> {
-                if (tool == 3) toast("Уже куплен максимальный инструмент")
-                else if (coins >= prices[tool + 1]) {
-                    coins -= prices[tool + 1]; tool++
-                    toast("Куплен инструмент: " + tools[tool])
-                } else toast("Нужно ещё " + (prices[tool + 1] - coins) + " монет")
+            y >= 700f && x in 90f..190f -> {
+                scene.phoneRenderer.showInternals = !scene.phoneRenderer.showInternals
+                toast(if (scene.phoneRenderer.showInternals) "Внутренние компоненты" else "Корпус собран")
             }
-            y >= 770f && x < 135f -> { scene.phoneRenderer.showInternals = !scene.phoneRenderer.showInternals; toast(if (scene.phoneRenderer.showInternals) "Режим внутренних компонентов" else "Корпус собран") }
-            y >= 770f && x < 265f -> { appPage = (appPage + 1) % 3; toast("Переключён экран собственной ОС") }
-            y >= 770f -> {
-                scene.phoneRenderer.updateDamage(0); hits = 0
-                toast("Виртуальный ремонт завершён")
+            y >= 700f && x in 190f..300f -> {
+                scene.phoneRenderer.updateDamage(0)
+                toast("Экран восстановлен")
             }
         }
         invalidate()
@@ -190,6 +155,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
 private class PhoneRenderer : GLSurfaceView.Renderer {
     @Volatile var damage = 0
     @Volatile var showInternals = false
+    @Volatile var locked = true
     @Volatile private var impactX = 0f
     @Volatile private var impactY = -0.15f
     @Volatile private var lastHitAt = 0L
@@ -267,7 +233,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         drawRoundedPlate(0f, 0f, 0.086f, screenW, bodyH - 0.10f, 0.012f, 0.105f,
             if (displayOn) 0.035f else 0.006f, if (displayOn) 0.075f else 0.009f,
             if (displayOn) 0.14f else 0.014f)
-        if (displayOn && !showInternals) {
+        if (displayOn && !showInternals && !locked) {
             drawRoundedPlate(0f, 0.91f, 0.096f, screenW - 0.12f, 0.025f, 0.006f, 0.01f, 0.42f, 0.58f, 0.78f)
             val appColors = arrayOf(
                 floatArrayOf(0.18f,0.55f,0.88f), floatArrayOf(0.22f,0.68f,0.42f),
@@ -297,7 +263,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         val cameraStart = if (duo) -0.48f else -0.39f
         for (i in 0 until cameraCount) drawCube(cameraStart + (i % 2) * 0.20f, 0.82f - (i / 2) * 0.20f, -0.09f, 0.12f, 0.12f, 0.035f, 0.025f, 0.035f, 0.055f)
         // Dynamic screen damage: dark regions, dead-pixel clusters and crack lines.
-        if (damage > 0) {
+        if (damage > 0 && !locked) {
             val d = damage.coerceAtMost(100) / 100f
             if (damage > 18) drawCube(-0.27f, -0.50f, 0.099f, 0.36f * d + 0.10f, 0.42f * d + 0.10f, 0.008f, 0.008f, 0.012f, 0.02f)
             if (damage > 38) drawCube(0.29f, 0.30f, 0.10f, 0.16f, 0.34f, 0.009f, 0.01f, 0.012f, 0.025f)
@@ -312,7 +278,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
             drawCube(0f, -1.32f, 0.20f, 0.48f, 0.16f, 0.05f, 0.72f, 0.72f, 0.76f)
             drawCube(0f, 1.35f, 0.20f, 0.30f, 0.25f, 0.08f, 0.20f, 0.25f, 0.32f)
         }
-        drawHammer3D()
+        if (!locked) drawHammer3D()
     }
 
 
@@ -324,7 +290,9 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         } else 0f
         val hammerModel = FloatArray(16)
         Matrix.setIdentityM(hammerModel, 0)
-        Matrix.translateM(hammerModel, 0, 0.88f, 1.05f, 0.52f)
+        val targetX = (impactX + 0.54f).coerceIn(-0.18f, 1.02f)
+        val targetY = (impactY + 0.58f).coerceIn(-0.25f, 1.22f)
+        Matrix.translateM(hammerModel, 0, targetX, targetY, 0.52f)
         Matrix.rotateM(hammerModel, 0, swing, 0f, 0f, 1f)
         Matrix.multiplyMM(temp, 0, view, 0, hammerModel, 0)
         Matrix.multiplyMM(mvpMatrix, 0, projection, 0, temp, 0)
@@ -418,7 +386,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         impactX = x.coerceIn(-0.48f, 0.48f)
         impactY = y.coerceIn(-0.94f, 0.94f)
         lastHitAt = System.currentTimeMillis()
-        damage = (damage + strength).coerceIn(0, 100)
+        damage = (damage + strength).coerceAtMost(Int.MAX_VALUE - 100)
     }
     fun touchDown(x: Float, y: Float) { lastX = x; lastY = y; startX = x; startY = y; dragging = true }
     fun touchMove(x: Float, y: Float) {
