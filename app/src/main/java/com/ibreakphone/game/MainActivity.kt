@@ -65,7 +65,6 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     private var toast = "Проведи пальцем по телефону, чтобы вращать"
     private var toastAt = 0L
     private var hitPower = 1
-    private var hammerAt = 0L
     private val scaleX get() = width.coerceAtLeast(1) / 400f
     private val scaleY get() = height.coerceAtLeast(1) / 800f
 
@@ -137,19 +136,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
             center(canvas, toast, 200f, 113f, 11f, Color.WHITE, true)
             postInvalidateDelayed(250)
         }
-        val elapsed = System.currentTimeMillis() - hammerAt
-        if (elapsed >= 0L && elapsed <= 520L) {
-            val p = elapsed / 520f
-            val angle = if (p < 0.55f) -65f + (p / 0.55f) * 105f else 40f - ((p - 0.55f) / 0.45f) * 40f
-            canvas.save()
-            canvas.rotate(angle, 235f, 335f)
-            paint.color = Color.rgb(135, 82, 45)
-            canvas.drawRoundRect(226f, 280f, 244f, 382f, 7f, 7f, paint)
-            paint.color = Color.rgb(105, 112, 124)
-            canvas.drawRoundRect(193f, 263f, 277f, 292f, 8f, 8f, paint)
-            paint.color = Color.rgb(190, 198, 208)
-            canvas.drawRoundRect(198f, 266f, 272f, 275f, 4f, 4f, paint)
-            canvas.restore()
+        canvas.restore()
             postInvalidateDelayed(16)
         }
         canvas.restore()
@@ -178,7 +165,6 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
             }
             y in 706f..765f && x < 200f -> {
                 hits++
-                hammerAt = System.currentTimeMillis()
                 val strength = (tool + 1) * (1 + hits / 5)
                 scene.phoneRenderer.registerHit(0f, -0.15f, strength)
                 coins += 10
