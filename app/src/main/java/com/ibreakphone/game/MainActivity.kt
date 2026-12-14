@@ -155,7 +155,7 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
 private class PhoneRenderer : GLSurfaceView.Renderer {
     @Volatile var damage = 0
     @Volatile var showInternals = false
-    @Volatile var locked = true
+    @Volatile var locked = false
     @Volatile private var impactX = 0f
     @Volatile private var impactY = -0.15f
     private val impactXs = FloatArray(12)
@@ -435,7 +435,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         lastX = x; lastY = y; startX = x; startY = y; dragging = true
     }
     fun touchMove(x: Float, y: Float) {
-        if (!dragging || locked) return
+        if (!dragging) return
         angleY += (x - lastX) * 0.55f
         angleX = (angleX + (y - lastY) * 0.28f).coerceIn(-55f, 55f)
         lastX = x; lastY = y
