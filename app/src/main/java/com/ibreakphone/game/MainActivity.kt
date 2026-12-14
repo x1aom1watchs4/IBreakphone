@@ -54,7 +54,21 @@ private class PhoneScene(context: android.content.Context) : GLSurfaceView(conte
 
 private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val models = (1..18).map { "iPhone $it" } + "iPhone Duo"
+    private val models = listOf(
+        "iPhone (2007)", "iPhone 3G", "iPhone 3GS", "iPhone 4", "iPhone 4s",
+        "iPhone 5", "iPhone 5c", "iPhone 5s", "iPhone 6", "iPhone 6 Plus",
+        "iPhone 6s", "iPhone 6s Plus", "iPhone SE (1-го поколения)", "iPhone 7",
+        "iPhone 7 Plus", "iPhone 8", "iPhone 8 Plus", "iPhone X", "iPhone XR",
+        "iPhone XS", "iPhone XS Max", "iPhone 11", "iPhone 11 Pro",
+        "iPhone 11 Pro Max", "iPhone SE (2-го поколения)", "iPhone 12 mini",
+        "iPhone 12", "iPhone 12 Pro", "iPhone 12 Pro Max", "iPhone 13 mini",
+        "iPhone 13", "iPhone 13 Pro", "iPhone 13 Pro Max", "iPhone SE (3-го поколения)",
+        "iPhone 14", "iPhone 14 Plus", "iPhone 14 Pro", "iPhone 14 Pro Max",
+        "iPhone 15", "iPhone 15 Plus", "iPhone 15 Pro", "iPhone 15 Pro Max",
+        "iPhone 16", "iPhone 16 Plus", "iPhone 16 Pro", "iPhone 16 Pro Max",
+        "iPhone 16e", "iPhone 17", "iPhone 17 Pro", "iPhone 17 Pro Max",
+        "iPhone Air", "Duo (концепт игры)"
+    )
     private var model = 0
     private var appPage = 0
     private var toast = "Проведи пальцем по телефону, чтобы вращать"
@@ -113,11 +127,11 @@ private class GameHud(private val scene: PhoneScene) : View(scene.context) {
     }
 
     private fun osVersion(): String = when {
-        model <= 2 -> "iOS classic • интерфейс эпохи первых моделей"
-        model <= 5 -> "iOS 7–10 inspired • классический интерфейс"
-        model <= 10 -> "iOS 11–15 inspired • современный интерфейс"
-        model <= 17 -> "iOS 16–18 inspired • динамический экран"
-        else -> "DuoOS • двойной экран, экспериментальная система"
+        model <= 4 -> "iPhone OS • интерфейс первых поколений"
+        model <= 16 -> "iOS 7–10 • классический интерфейс"
+        model <= 33 -> "iOS 11–15 • современный интерфейс"
+        model < models.size - 1 -> "iOS 16+ • современный интерфейс"
+        else -> "Duo • концептуальная модель игры, не продукт Apple"
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -158,8 +172,8 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
     @Volatile var locked = false
     @Volatile private var impactX = 0f
     @Volatile private var impactY = -0.15f
-    private val impactXs = FloatArray(12)
-    private val impactYs = FloatArray(12)
+    private val impactXs = FloatArray(48)
+    private val impactYs = FloatArray(48)
     @Volatile private var impactCount = 0
     @Volatile private var lastHitAt = 0L
     private var program = 0
@@ -181,7 +195,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
     @Volatile var displayOn = true
     @Volatile var volume = 6
     @Volatile private var modelIndex = 0
-    fun setModel(index: Int) { modelIndex = index.coerceIn(0, 18) }
+    fun setModel(index: Int) { modelIndex = index.coerceIn(0, 51) }
 
     private val vertexShader = """
         uniform mat4 uMVP;
@@ -227,15 +241,23 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         Matrix.rotateM(model, 0, angleX, 1f, 0f, 0f)
         Matrix.multiplyMM(temp, 0, view, 0, model, 0)
         Matrix.multiplyMM(mvpMatrix, 0, projection, 0, temp, 0)
-        val classic = modelIndex <= 5
-        val duo = modelIndex == 18
+        val classic = modelIndex <= 7
+        val duo = modelIndex == 51
         val bodyW = if (duo) 1.42f else if (classic) 1.12f else 1.20f
         val bodyH = if (classic) 2.12f else 2.22f
-        drawRoundedPlate(0f, 0f, 0f, bodyW, bodyH, 0.16f, 0.15f, 0.34f, 0.38f, 0.44f)
         val screenW = bodyW - 0.10f
-        drawRoundedPlate(0f, 0f, 0.086f, screenW, bodyH - 0.10f, 0.012f, 0.105f,
-            if (displayOn) 0.035f else 0.006f, if (displayOn) 0.075f else 0.009f,
-            if (displayOn) 0.14f else 0.014f)
+        if (!showInternals) {
+            drawRoundedPlate(0f, 0f, 0f, bodyW, bodyH, 0.16f, 0.15f, 0.34f, 0.38f, 0.44f)
+            drawRoundedPlate(0f, 0f, 0.086f, screenW, bodyH - 0.10f, 0.012f, 0.105f,
+                if (displayOn) 0.035f else 0.006f, if (displayOn) 0.075f else 0.009f,
+                if (displayOn) 0.14f else 0.014f)
+        } else {
+            // Exposed chassis rails; all components remain inside the phone outline.
+            drawCube(-bodyW/2f + 0.035f, 0f, 0f, 0.07f, bodyH, 0.16f, 0.38f, 0.41f, 0.46f)
+            drawCube(bodyW/2f - 0.035f, 0f, 0f, 0.07f, bodyH, 0.16f, 0.38f, 0.41f, 0.46f)
+            drawCube(0f, bodyH/2f - 0.035f, 0f, bodyW, 0.07f, 0.16f, 0.38f, 0.41f, 0.46f)
+            drawCube(0f, -bodyH/2f + 0.035f, 0f, bodyW, 0.07f, 0.16f, 0.38f, 0.41f, 0.46f)
+        }
         if (displayOn && !showInternals && !locked) {
             drawRoundedPlate(0f, 0.91f, 0.096f, screenW - 0.12f, 0.025f, 0.006f, 0.01f, 0.42f, 0.58f, 0.78f)
             val appColors = arrayOf(
@@ -268,6 +290,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
         // Dynamic screen damage: dark regions, dead-pixel clusters and crack lines.
         if (damage > 0 && !locked) {
             val d = damage.coerceAtMost(100) / 100f
+            drawImpactMarks(bodyW, bodyH)
             if (damage > 18) drawCube(-0.27f, -0.50f, 0.099f, 0.36f * d + 0.10f, 0.42f * d + 0.10f, 0.008f, 0.008f, 0.012f, 0.02f)
             if (damage > 38) drawCube(0.29f, 0.30f, 0.10f, 0.16f, 0.34f, 0.009f, 0.01f, 0.012f, 0.025f)
             if (damage > 55) {
@@ -275,15 +298,56 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
             }
             drawCracks()
         }
-        if (showInternals) {
-            drawCube(-0.85f, 0.25f, 0.18f, 0.32f, 0.70f, 0.07f, 0.22f, 0.48f, 0.34f)
-            drawCube(0.86f, 0.10f, 0.18f, 0.38f, 0.72f, 0.045f, 0.15f, 0.18f, 0.22f)
-            drawCube(0f, -1.32f, 0.20f, 0.48f, 0.16f, 0.05f, 0.72f, 0.72f, 0.76f)
-            drawCube(0f, 1.35f, 0.20f, 0.30f, 0.25f, 0.08f, 0.20f, 0.25f, 0.32f)
-        }
+        if (showInternals) drawInternalStack(bodyW, bodyH)
         if (!locked) drawHammer3D()
     }
 
+
+
+    private fun drawInternalStack(bodyW: Float, bodyH: Float) {
+        // Layered parts are drawn within the chassis footprint, not floating outside it.
+        drawRoundedPlate(0f, 0f, -0.035f, bodyW - 0.16f, bodyH - 0.16f, 0.025f, 0.07f, 0.16f, 0.18f, 0.21f)
+        drawRoundedPlate(-0.18f, 0.02f, 0.005f, 0.48f, 1.35f, 0.045f, 0.07f, 0.62f, 0.68f, 0.72f)
+        drawRoundedPlate(0.25f, 0.20f, 0.012f, 0.36f, 0.68f, 0.035f, 0.035f, 0.12f, 0.42f, 0.28f)
+        drawCube(0.25f, -0.48f, 0.015f, 0.34f, 0.48f, 0.045f, 0.72f, 0.72f, 0.75f)
+        drawCube(-0.20f, 0.88f, 0.015f, 0.38f, 0.16f, 0.05f, 0.10f, 0.12f, 0.15f)
+        drawCube(0.20f, 0.88f, 0.015f, 0.28f, 0.16f, 0.05f, 0.10f, 0.12f, 0.15f)
+        drawCube(-0.43f, -0.88f, 0.01f, 0.16f, 0.18f, 0.04f, 0.34f, 0.36f, 0.39f)
+        drawCube(0.43f, -0.88f, 0.01f, 0.16f, 0.18f, 0.04f, 0.34f, 0.36f, 0.39f)
+        // Camera modules and logic-board details.
+        for (i in 0..2) drawCube(-0.37f + (i % 2) * 0.18f, 0.91f - (i / 2) * 0.16f, 0.035f, 0.12f, 0.12f, 0.06f, 0.025f, 0.035f, 0.055f)
+        for (i in 0..5) drawCube(-0.02f + (i % 2) * 0.09f, 0.35f - (i / 2) * 0.12f, 0.04f, 0.055f, 0.055f, 0.035f, 0.38f, 0.42f, 0.48f)
+    }
+
+    private fun drawImpactMarks(bodyW: Float, bodyH: Float) {
+        val frontFacing = cos(angleY * (PI.toFloat() / 180f)) >= 0f
+        val faceZ = if (frontFacing) 0.112f else -0.112f
+        synchronized(this) {
+            for (i in 0 until impactCount) {
+                val x = impactXs[i].coerceIn(-bodyW * 0.46f, bodyW * 0.46f)
+                val y = impactYs[i].coerceIn(-bodyH * 0.46f, bodyH * 0.46f)
+                val size = (0.035f + (damage.coerceAtMost(120) / 120f) * 0.10f)
+                // Dark recessed center with a brighter bent rim reads as a dent.
+                drawCube(x, y, faceZ, size * 1.7f, size * 1.7f, 0.008f, 0.025f, 0.03f, 0.04f)
+                drawCube(x - size, y + size * 0.25f, faceZ, size * 0.7f, size * 0.045f, 0.006f, 0.48f, 0.50f, 0.53f)
+                drawCube(x + size, y - size * 0.25f, faceZ, size * 0.7f, size * 0.045f, 0.006f, 0.48f, 0.50f, 0.53f)
+                if (damage > 30) {
+                    for (shard in 0..2) {
+                        val a = (shard * 2.1f + i * 0.7f)
+                        val sx = x + cos(a) * size * 1.8f
+                        val sy = y + sin(a) * size * 1.8f
+                        drawCube(sx, sy, faceZ + if (frontFacing) 0.012f else -0.012f,
+                            size * 0.30f, size * 0.12f, 0.012f, 0.68f, 0.78f, 0.86f)
+                    }
+                }
+            }
+        }
+        // Increasing damage exposes the internal stack by progressively opening the shell.
+        if (damage >= 100 && !showInternals) {
+            drawCube(-bodyW * 0.40f, 0f, faceZ, 0.06f, bodyH * 0.72f, 0.018f, 0.08f, 0.09f, 0.11f)
+            drawCube(bodyW * 0.40f, 0f, faceZ, 0.06f, bodyH * 0.72f, 0.018f, 0.08f, 0.09f, 0.11f)
+        }
+    }
 
     private fun drawHammer3D() {
         val elapsed = System.currentTimeMillis() - lastHitAt
@@ -453,11 +517,12 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
             dragging = false
             return
         }
-        if (dragging && kotlin.math.abs(dx) < 14f && kotlin.math.abs(dy) < 14f &&
-            nx in 0.28f..0.72f && ny in 0.18f..0.82f) {
-            val localX = ((nx - 0.5f) * 1.15f).coerceIn(-0.48f, 0.48f)
-            val localY = ((0.5f - ny) * 2.0f).coerceIn(-0.94f, 0.94f)
-            registerHit(localX, localY, 8)
+        if (dragging && kotlin.math.abs(dx) < 18f && kotlin.math.abs(dy) < 18f &&
+            nx in 0.18f..0.82f && ny in 0.10f..0.90f) {
+            val localX = ((nx - 0.5f) * 1.45f).coerceIn(-0.56f, 0.56f)
+            val localY = ((0.5f - ny) * 2.25f).coerceIn(-1.02f, 1.02f)
+            // A tap anywhere over the phone damages the visible face, including the frame.
+            registerHit(localX, localY, 12)
         }
         dragging = false
     }
