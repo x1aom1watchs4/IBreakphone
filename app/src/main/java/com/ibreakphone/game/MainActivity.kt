@@ -208,6 +208,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
     @Volatile var showInternals = false
     @Volatile private var impactX = 0f
     @Volatile private var impactY = -0.15f
+    @Volatile private var lastHitAt = 0L
     private var program = 0
     private var position = 0
     private var color = 0
@@ -322,14 +323,35 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
             drawCracks()
         }
         if (showInternals) {
-            // Exploded-view internals, represented as separate floating component meshes.
             drawCube(-0.85f, 0.25f, 0.18f, 0.32f, 0.70f, 0.07f, 0.22f, 0.48f, 0.34f)
             drawCube(0.86f, 0.10f, 0.18f, 0.38f, 0.72f, 0.045f, 0.15f, 0.18f, 0.22f)
             drawCube(0f, -1.32f, 0.20f, 0.48f, 0.16f, 0.05f, 0.72f, 0.72f, 0.76f)
             drawCube(0f, 1.35f, 0.20f, 0.30f, 0.25f, 0.08f, 0.20f, 0.25f, 0.32f)
         }
+        drawHammer3D()
     }
 
+
+    private fun drawHammer3D() {
+        val elapsed = System.currentTimeMillis() - lastHitAt
+        val swing = if (lastHitAt != 0L && elapsed in 0L..520L) {
+            val p = elapsed / 520f
+            if (p < 0.55f) -65f + (p / 0.55f) * 105f else 40f - ((p - 0.55f) / 0.45f) * 40f
+        } else 0f
+        val hammerModel = FloatArray(16)
+        Matrix.setIdentityM(hammerModel, 0)
+        Matrix.translateM(hammerModel, 0, 0.88f, 1.05f, 0.52f)
+        Matrix.rotateM(hammerModel, 0, swing, 0f, 0f, 1f)
+        Matrix.multiplyMM(temp, 0, view, 0, hammerModel, 0)
+        Matrix.multiplyMM(mvpMatrix, 0, projection, 0, temp, 0)
+        // The hammer is built from two 3D metal/wood pieces, not a flat HUD drawing.
+        drawCube(0f, -0.20f, 0f, 0.105f, 0.62f, 0.13f, 0.40f, 0.22f, 0.10f)
+        drawCube(0f, 0.18f, 0f, 0.48f, 0.19f, 0.20f, 0.58f, 0.62f, 0.68f)
+        drawCube(0f, 0.235f, 0.105f, 0.38f, 0.035f, 0.012f, 0.82f, 0.86f, 0.90f)
+        // Restore the phone's matrix for the next frame.
+        Matrix.multiplyMM(temp, 0, view, 0, model, 0)
+        Matrix.multiplyMM(mvpMatrix, 0, projection, 0, temp, 0)
+    }
 
     private fun drawRoundedPlate(cx: Float, cy: Float, cz: Float, w: Float, h: Float,
                                  depth: Float, radius: Float, r: Float, g: Float, b: Float) {
@@ -411,6 +433,7 @@ private class PhoneRenderer : GLSurfaceView.Renderer {
     fun registerHit(x: Float, y: Float, strength: Int) {
         impactX = x.coerceIn(-0.48f, 0.48f)
         impactY = y.coerceIn(-0.94f, 0.94f)
+        lastHitAt = System.currentTimeMillis()
         damage = (damage + strength).coerceIn(0, 100)
     }
     fun touchDown(x: Float, y: Float) { lastX = x; lastY = y; startX = x; startY = y; dragging = true }
